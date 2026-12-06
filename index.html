@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Horse vs Dirt Bike</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+/* Layout: a big animated race scene on top, the page you type from under it, three control cards below. One sunny look. */
+:root{
+  --paper:#FFFDF7; --ground:#EFE8DA; --ink:#24211D; --muted:#6B645A; --line:#E0D6C3;
+  --horse:#8C4A2F; --bike:#1E6BB0; --good:#2F7D4A; --bad:#C2412F; --gold:#E9A82B;
+  --display:"Bungee","Impact","Arial Black",system-ui,sans-serif;
+  --text:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--ground);color:var(--ink)}
+body{font-family:var(--text);font-size:16px;line-height:1.5;font-synthesis:none}
+.wrap{max-width:1040px;margin:0 auto;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(28px,6vw,50px);line-height:1;margin:0;text-wrap:balance}
+h1 .h{color:var(--horse)} h1 .b{color:var(--bike)} h1 .vs{color:var(--muted);font-size:.5em;vertical-align:middle;margin:0 .25em}
+.picks{display:flex;gap:8px;flex-wrap:wrap}
+button,select{font:inherit;font-size:16px;border-radius:12px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:8px 14px;cursor:pointer;transition:transform .08s}
+button:active{transform:translateY(1px) scale(.98)}
+button.go{background:var(--ink);color:var(--paper);font-weight:700}
+button.pick{display:flex;align-items:center;gap:6px}
+button.pick[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+/* stage */
+.stagewrap{position:relative;border-radius:18px;overflow:hidden;border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink);background:#CDEBF5}
+#stage{display:block;width:100%;height:clamp(230px,42vw,400px)}
+.lights{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.lightbox{display:flex;gap:14px;padding:14px 18px;background:#1d1b19;border-radius:18px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+.lightbox i{width:clamp(34px,7vw,62px);aspect-ratio:1;border-radius:50%;background:#3a3631;box-shadow:inset 0 -4px 0 rgba(0,0,0,.35)}
+.lightbox i.red{background:#E8412C;box-shadow:0 0 22px #E8412C,inset 0 -4px 0 rgba(0,0,0,.25)}
+.lightbox i.green{background:#2FD15E;box-shadow:0 0 26px #2FD15E,inset 0 -4px 0 rgba(0,0,0,.25)}
+.banner{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.banner span{font-family:var(--display);font-size:clamp(44px,11vw,120px);line-height:1;color:#fff;-webkit-text-stroke:3px var(--ink);text-shadow:0 6px 0 var(--ink);animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
+.banner span.gold{background:linear-gradient(96deg,#8A6A18,#D9A22B 22%,#F6E27A 46%,#D9A22B 70%,#8A6A18);-webkit-background-clip:text;background-clip:text;color:transparent}
+@keyframes pop{from{transform:scale(.2) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
+.banner.fade span{animation:pop .6s cubic-bezier(.2,1.6,.4,1) both, out .4s ease-in .9s forwards}
+@keyframes out{to{opacity:0;transform:scale(1.4)}}
+
+/* typing page */
+.page{background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:16px max(16px,3vw);display:grid;gap:12px;cursor:text}
+.page.live{border-color:var(--ink)}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;font-size:14px;color:var(--muted)}
+.stats b{color:var(--ink);font-size:24px;font-family:var(--display);font-weight:400;font-variant-numeric:tabular-nums;margin-right:4px}
+.boost{display:flex;align-items:center;gap:8px;margin-left:auto}
+.meter{width:130px;height:14px;border-radius:99px;background:var(--line);overflow:hidden;border:2px solid var(--ink)}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#F4A261,#E9C46A,#F6E27A);transition:width .15s}
+.boost.full .meter{animation:glow .6s ease-in-out infinite alternate}
+@keyframes glow{to{box-shadow:0 0 14px #F4A261}}
+#boostBtn{padding:4px 10px;font-size:14px}
+.src{font-style:italic;font-size:14px;color:var(--muted)}
+.passage{font-size:clamp(19px,2.4vw,23px);line-height:1.8;overflow-wrap:anywhere}
+.passage .c{border-radius:3px}
+.passage .ok{color:var(--good)}
+.passage .zap{color:#C77D12;text-decoration:underline wavy #E9A82B}
+.passage .cur{background:var(--ink);color:var(--paper)}
+.passage .cur.err{background:var(--bad);color:#fff;animation:shakeit .18s}
+@keyframes shakeit{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+.page.idle .passage .todo{color:var(--muted)}
+.hint{font-size:15px;color:var(--muted)}
+.results{display:grid;gap:6px;border-top:2px dashed var(--line);padding-top:12px}
+.results .big{font-family:var(--display);font-size:30px;line-height:1.1}
+#typer{position:fixed;opacity:0;pointer-events:none;width:1px;height:1px;left:0;bottom:0;font-size:16px}
+
+/* cards */
+.panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.card{background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px;align-content:start;min-width:0}
+.card h2{font-family:var(--display);font-weight:400;font-size:19px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.small{font-size:14px;color:var(--muted)}
+textarea,input[type=text]{font:inherit;font-size:16px;width:100%;border:2px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:var(--ink)}
+textarea{min-height:100px;resize:vertical}
+#joinCode{width:8.5em;text-transform:uppercase;letter-spacing:.2em;font-family:var(--display)}
+.bigcode{font-family:var(--display);font-size:46px;letter-spacing:.12em;line-height:1}
+.racers{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.racers li{display:flex;gap:8px;align-items:center}
+.pill{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:99px;padding:2px 8px;background:var(--line)}
+.pill.ready{background:var(--good);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font-size:14px;padding:4px 10px;border-width:1.5px}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+details summary{cursor:pointer;font-weight:700}
+@media (prefers-reduced-motion:reduce){.banner span,.lightbox i{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1><span class="h">Horse</span><span class="vs">vs</span><span class="b">Dirt Bike</span></h1>
+    <div class="picks" role="group" aria-label="Your ride">
+      <button class="pick" id="pickHorse" aria-pressed="false">🐎 I'm the horse</button>
+      <button class="pick" id="pickBike" aria-pressed="false">🏍️ I'm the dirt bike</button>
+    </div>
+  </div>
+
+  <div class="stagewrap" id="stagewrap">
+    <canvas id="stage" aria-label="The race track"></canvas>
+    <div class="lights" id="lights" hidden><div class="lightbox"><i></i><i></i><i></i></div></div>
+    <div class="banner" id="banner" hidden><span id="bannerText"></span></div>
+  </div>
+
+  <div class="page idle" id="page">
+    <div class="stats">
+      <span><b id="mWpm">0</b>WPM</span>
+      <span><b id="mAcc">100</b>% accuracy</span>
+      <span><b id="mTime">0.0</b>sec</span>
+      <span><b id="mStreak">0</b>in a row</span>
+      <span class="boost" id="boostBox" title="Type without mistakes to fill it">
+        <span class="small" id="boostLabel">Boost</span>
+        <span class="meter"><i id="boostFill"></i></span>
+        <button id="boostBtn" hidden>Boost!</button>
+      </span>
+    </div>
+    <div class="src" id="mSrc"></div>
+    <div class="passage" id="passage"></div>
+    <div class="hint" id="hint"></div>
+    <div class="results" id="results" hidden></div>
+    <input id="typer" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Type the passage here">
+  </div>
+
+  <div class="panel">
+    <div class="card" id="liveCard">
+      <h2>Race a friend, live</h2>
+      <div id="liveStart">
+        <div class="small">No sign-in for anyone. One of you starts a race and texts the code. The other types it in.</div>
+        <div class="row" style="margin-top:10px">
+          <button class="go" id="hostBtn">Start a race</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label class="small" for="joinCode">Got a code?</label>
+          <input type="text" id="joinCode" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button id="joinBtn">Join</button>
+        </div>
+      </div>
+      <div id="liveWait" hidden>
+        <div class="small">Your race code</div>
+        <div class="bigcode" id="myCode">····</div>
+        <div class="row"><button id="copyCodeBtn">Copy code</button><button id="cancelBtn">Cancel</button></div>
+        <div class="small">Text this code to your friend. Keep this page open: the race starts when they join.</div>
+      </div>
+      <div id="liveOn" hidden>
+        <ul class="racers" id="racers"></ul>
+        <div class="row"><button class="go" id="readyBtn">I'm ready</button><button id="leaveBtn">Leave</button></div>
+        <div class="small">When you've both tapped “I'm ready”, the lights count down for both of you.</div>
+      </div>
+      <div class="small" id="liveNote" role="status"></div>
+    </div>
+
+    <div class="card">
+      <h2>Race the computer</h2>
+      <div class="row">
+        <button class="go" id="botBtn">Race the computer</button>
+        <label class="small" for="botWpm">at</label>
+        <select id="botWpm">
+          <option value="25">25 WPM</option>
+          <option value="40" selected>40 WPM</option>
+          <option value="55">55 WPM</option>
+          <option value="70">70 WPM</option>
+          <option value="90">90 WPM</option>
+        </select>
+      </div>
+      <details>
+        <summary>Live race won't connect? Trade race codes</summary>
+        <div class="small" style="margin:8px 0">After any race, tap “Copy my race code” and text it. Your friend pastes it here and races your run.</div>
+        <textarea id="codeIn" placeholder="Paste a race code (it starts with HVD)" style="min-height:70px"></textarea>
+        <div class="row" style="margin-top:8px"><button id="ghostBtn">Race this code</button><span class="small" id="codeNote"></span></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>What you type</h2>
+      <div class="small">Paste a paragraph from your own copy of a book. Curly quotes and long dashes turn into normal keys. In a live race, it goes to both of you.</div>
+      <div class="chips" id="bookChips" role="group" aria-label="Which book">
+        <button data-book="A Court of Thorns and Roses" aria-pressed="true">ACOTAR</button>
+        <button data-book="The Invisible Life of Addie LaRue" aria-pressed="false">Addie LaRue</button>
+        <button data-book="" aria-pressed="false">Other</button>
+      </div>
+      <textarea id="pasteBox" placeholder="Paste your paragraph here (up to about 700 characters)"></textarea>
+      <div class="row">
+        <button class="go" id="useBtn">Use this paragraph</button>
+        <button id="sampleBtn">Warm-up paragraph</button>
+      </div>
+      <div class="small" id="pasteNote"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  const RIDERS = {
+    horse: { emoji: "🐎", name: "Horse", color: "#8C4A2F", sparks: ["#F6E27A", "#E9C46A", "#FFFFFF"] },
+    bike:  { emoji: "🏍️", name: "Dirt bike", color: "#1E6BB0", sparks: ["#FFB347", "#FF7A2F", "#7FD1FF"] }
+  };
+  // Original warm-up paragraphs, written for this game.
+  const SAMPLES = [
+    "The mist rolled off the river before dawn, and the old bridge groaned under every step. She kept her bow strung and her breath quiet. Somewhere past the trees a bell rang once, though no village stood within a day's ride.",
+    "He waited at the edge of the ballroom, half in shadow, as if the music were a door he hadn't decided to walk through. When she crossed the floor toward him, every candle in the room seemed to lean her way.",
+    "Winter came early that year. The wolves came down from the hills, the well froze solid, and the letter with the silver seal sat unopened on the kitchen table for three long days.",
+    "Quick hands, steady heart. Every word you type moves you one stride closer to the finish line, so keep your eyes on the next letter and let the rest take care of itself."
+  ];
+  const MAX = 700;
+  const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+
+  // ---------- state ----------
+  let me = store.get("hvd.rider") || "horse";
+  let passage = { t: SAMPLES[0], src: "Warm-up" };
+  let sampleIdx = 0, book = "A Court of Thorns and Roses";
+  let mode = "idle";       // idle | countdown | racing | done
+  let raceKind = null;     // live | bot | ghost
+  let pos = 0, errors = 0, keys = 0, errAt = -1, t0 = 0, finishMs = 0;
+  let streak = 0, bestStreak = 0, boost = 0, boostUntil = 0;
+  const zapped = new Set();
+  let rec = [], lastCode = "";
+  let opp = null;          // {kind, rider, ...}
+  let timer = null;
+
+  // ---------- text ----------
+  function clean(s){
+    return String(s).replace(/[\u2018\u2019\u201B\u2032]/g,"'").replace(/[\u201C\u201D\u201F\u2033]/g,'"')
+      .replace(/[\u2013\u2014\u2015]/g,"-").replace(/\u2026/g,"...").replace(/\u00A0/g," ")
+      .replace(/[\u200B-\u200F\u2028\u2029\uFEFF\u00AD]/g,"").replace(/\s+/g," ").trim();
+  }
+  function trimTo(s){
+    if (s.length <= MAX) return s;
+    const cut = s.slice(0, MAX);
+    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    return end > 200 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" "));
+  }
+
+  // ---------- numbers ----------
+  const len = () => passage.t.length;
+  const progress = () => len() ? pos / len() : 0;
+  const elapsed = () => mode === "racing" ? performance.now() - t0 : mode === "done" ? finishMs : 0;
+  function liveWpm(){ const m = elapsed() / 60000; return m > 0.02 ? Math.round((pos / 5) / m) : 0; }
+  function accuracy(){ return keys ? Math.max(0, Math.round(100 * (keys - errors) / keys)) : 100; }
+  function finalWpm(){ return Math.round((len() / 5) / (finishMs / 60000)); }
+  function oppProgress(){
+    if (!opp) return 0;
+    if (opp.kind === "live") return Math.max(0, Math.min(1, opp.p || 0));
+    if (mode !== "racing" && mode !== "done") return 0;
+    const ms = (opp.endAt ?? performance.now()) - opp.start;
+    if (opp.kind === "ghost"){
+      if (ms >= opp.f) return 1;
+      const s = opp.samples, i = ms / 250, k = Math.floor(i);
+      if (!s.length) return 0;
+      const a = s[Math.min(k, s.length - 1)], b = s[Math.min(k + 1, s.length - 1)];
+      return Math.min(1, (a + (b - a) * (i - k)) / len());
+    }
+    return Math.min(1, (ms / 60000) * opp.wpm * 5 / len());
+  }
+  function oppLabel(){ return !opp ? "" : opp.kind === "bot" ? "Computer" : opp.kind === "ghost" ? "Friend's run" : "Friend"; }
+
+  // ---------- sound ----------
+  let actx = null;
+  function unlockAudio(){ try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch { actx = null; } }
+  function tone(freq, dur, type = "square", vol = 0.12, when = 0, slideTo = 0){
+    if (!actx) return;
+    try {
+      const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch {}
+  }
+  const sfx = {
+    tick(){ tone(440, .18); },
+    go(){ tone(880, .55); tone(1320, .4, "triangle", .06); },
+    boost(){ tone(180, .45, "sawtooth", .08, 0, 1100); tone(90, .5, "square", .05, 0, 300); },
+    win(){ [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? .6 : .16, "square", .1, i * .13)); },
+    finish(){ [392, 523].forEach((f, i) => tone(f, .25, "triangle", .1, i * .15)); },
+    oops(){ tone(110, .08, "square", .05); }
+  };
+
+  // ---------- canvas scene ----------
+  const cv = $("stage"), ctx = cv.getContext("2d");
+  let W = 0, H = 0, dpr = 1;
+  const TRACK0 = 140, TRACKLEN = 2800, FIN = TRACK0 + TRACKLEN + 26;
+  const disp = { me: TRACK0, op: TRACK0 };
+  let cam = 0, shake = 0, lastTs = 0;
+  const parts = [], confetti = [];
+  const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+  function fit(){
+    const r = cv.getBoundingClientRect();
+    const w = Math.round(r.width), h = Math.round(r.height);
+    const d = Math.min(2, window.devicePixelRatio || 1);
+    if (w !== W || h !== H || d !== dpr){ W = w; H = h; dpr = d; cv.width = w * d; cv.height = h * d; }
+  }
+  function ridge(par, base, amp, f1, f2, color){
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 10; x += 10){
+      const wx = x + cam * par;
+      const y = base - amp * (0.6 + 0.4 * Math.sin(wx * f1) + 0.25 * Math.sin(wx * f2 + 1.7));
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  }
+  function drawScene(t){
+    const trackTop = H * 0.5, laneH = (H - trackTop) / 2;
+    // sky
+    const g = ctx.createLinearGradient(0, 0, 0, trackTop);
+    g.addColorStop(0, "#4FA8DE"); g.addColorStop(1, "#D7F0F7");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, trackTop + 2);
+    // sun
+    const sx = W * 0.84 - cam * 0.01, sy = H * 0.15, sr = H * 0.07;
+    const sg = ctx.createRadialGradient(sx, sy, sr * 0.3, sx, sy, sr * 2.6);
+    sg.addColorStop(0, "rgba(255,240,170,.95)"); sg.addColorStop(.4, "rgba(255,230,140,.35)"); sg.addColorStop(1, "rgba(255,230,140,0)");
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, sr * 2.6, 0, 7); ctx.fill();
+    ctx.fillStyle = "#FFE9A0"; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill();
+    // clouds drift on their own and with the camera
+    for (let i = 0; i < 6; i++){
+      const span = W + 400;
+      const x = ((hash(i) * span - cam * 0.06 - t * (8 + hash(i + 9) * 10)) % span + span) % span - 200;
+      const y = H * (0.06 + hash(i + 3) * 0.22), s = H * (0.05 + hash(i + 5) * 0.04);
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      ctx.beginPath(); ctx.ellipse(x, y, s * 2.2, s, 0, 0, 7); ctx.ellipse(x + s * 1.3, y - s * 0.5, s * 1.3, s * 0.9, 0, 0, 7); ctx.ellipse(x - s * 1.2, y - s * 0.2, s, s * 0.7, 0, 0, 7); ctx.fill();
+    }
+    // mountains and hills (parallax)
+    ridge(0.1, H * 0.36, H * 0.14, 0.004, 0.011, "#93B4CE");
+    ridge(0.25, H * 0.43, H * 0.1, 0.006, 0.017, "#86B86A");
+    // trees on the near hills
+    const tp = 0.45, gap = 110;
+    const i0 = Math.floor((cam * tp - 60) / gap), i1 = i0 + Math.ceil((W + 120) / gap);
+    for (let i = i0; i <= i1; i++){
+      if (hash(i) < 0.35) continue;
+      const x = i * gap - cam * tp + hash(i + 1) * 40, s = H * (0.035 + hash(i + 2) * 0.03), y = H * 0.465;
+      ctx.fillStyle = "#6B4A2E"; ctx.fillRect(x - s * 0.12, y - s * 0.9, s * 0.24, s * 0.9);
+      ctx.fillStyle = hash(i + 4) > 0.5 ? "#3F7D3A" : "#4E8F45";
+      ctx.beginPath(); ctx.arc(x, y - s * 1.4, s * 0.85, 0, 7); ctx.arc(x - s * 0.5, y - s * 1, s * 0.6, 0, 7); ctx.arc(x + s * 0.5, y - s * 1, s * 0.6, 0, 7); ctx.fill();
+    }
+    ridge(0.55, H * 0.49, H * 0.03, 0.01, 0.023, "#6FA85A");
+    // grass strip and fence
+    ctx.fillStyle = "#6FA85A"; ctx.fillRect(0, H * 0.47, W, trackTop - H * 0.47);
+    ctx.fillStyle = "#fff";
+    const fenceY = trackTop - 2, postGap = 48;
+    for (let n = Math.floor(cam / postGap) - 1; n * postGap - cam < W + postGap; n++){
+      ctx.fillRect(n * postGap - cam, fenceY - H * 0.07, 4, H * 0.07);
+    }
+    ctx.fillRect(0, fenceY - H * 0.06, W, 3); ctx.fillRect(0, fenceY - H * 0.035, W, 3);
+    // dirt track
+    ctx.fillStyle = "#B9865A"; ctx.fillRect(0, trackTop, W, H - trackTop);
+    for (let n = Math.floor(cam / 70) - 1; n * 70 - cam < W + 70; n++){
+      const x = n * 70 - cam;
+      ctx.fillStyle = "rgba(255,240,220,.13)"; ctx.fillRect(x, trackTop, 3, H - trackTop);
+      ctx.fillStyle = "rgba(90,55,30,.35)";
+      for (let k = 0; k < 3; k++){ const px = x + hash(n * 3 + k) * 70, py = trackTop + hash(n * 7 + k) * (H - trackTop); ctx.fillRect(px, py, 3, 2); }
+    }
+    // rails and lane line
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, trackTop, W, 4); ctx.fillRect(0, H - 4, W, 4);
+    ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 3; ctx.setLineDash([26, 18]); ctx.lineDashOffset = cam;
+    ctx.beginPath(); ctx.moveTo(0, trackTop + laneH); ctx.lineTo(W, trackTop + laneH); ctx.stroke(); ctx.setLineDash([]);
+    // start line
+    const sxl = TRACK0 - 40 - cam;
+    if (sxl > -10 && sxl < W){ ctx.fillStyle = "#fff"; ctx.fillRect(sxl, trackTop, 5, H - trackTop); }
+    // finish: checkers, poles and banner
+    const fx = FIN - cam;
+    if (fx > -60 && fx < W + 60){
+      const sq = Math.max(8, laneH / 6);
+      for (let r = 0; trackTop + r * sq < H; r++) for (let c = 0; c < 2; c++){
+        ctx.fillStyle = (r + c) % 2 ? "#222" : "#fff"; ctx.fillRect(fx + c * sq, trackTop + r * sq, sq, sq);
+      }
+      ctx.fillStyle = "#333"; ctx.fillRect(fx - 4, H * 0.2, 5, trackTop - H * 0.2); ctx.fillRect(fx + sq * 2, H * 0.2, 5, trackTop - H * 0.2);
+      const bw = sq * 2 + 60, bx = fx + sq - bw / 2, by = H * 0.16, bh = H * 0.09;
+      ctx.fillStyle = "#E8412C"; ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = "#fff"; ctx.font = `${Math.round(bh * 0.62)}px Bungee, Impact, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("FINISH", bx + bw / 2, by + bh / 2 + 1);
+    }
+    return { trackTop, laneH };
+  }
+
+  function drawRider(rider, x, footY, size, t, moving, boosting, tag, tagColor, wpm){
+    const R = RIDERS[rider];
+    ctx.save();
+    ctx.translate(x, footY);
+    // shadow
+    ctx.fillStyle = "rgba(60,35,15,.3)"; ctx.beginPath(); ctx.ellipse(0, -2, size * 0.36, size * 0.07, 0, 0, 7); ctx.fill();
+    let bob = 0, rot = 0;
+    if (moving){
+      if (rider === "horse"){ bob = -Math.abs(Math.sin(t * 13)) * size * 0.13; rot = Math.sin(t * 13) * 0.07; }
+      else { bob = Math.sin(t * 50) * 1.4; rot = boosting ? -0.22 : -0.05 + Math.sin(t * 6) * 0.02; }
+    }
+    if (boosting){
+      const gl = ctx.createRadialGradient(0, -size * 0.45, 2, 0, -size * 0.45, size * 0.9);
+      gl.addColorStop(0, "rgba(255,220,120,.55)"); gl.addColorStop(1, "rgba(255,220,120,0)");
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, -size * 0.45, size * 0.9, 0, 7); ctx.fill();
+    }
+    ctx.save();
+    ctx.translate(0, bob); ctx.rotate(rot); ctx.scale(-1, 1);
+    ctx.font = `${size}px ${EMOJI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText(R.emoji, 0, size * 0.1);
+    ctx.restore();
+    // name tag
+    ctx.font = `700 ${Math.max(11, Math.round(size * 0.2))}px "Atkinson Hyperlegible", system-ui, sans-serif`;
+    const label = wpm ? `${tag} · ${wpm}` : tag;
+    const tw = ctx.measureText(label).width + 14, th = Math.max(16, size * 0.28);
+    const ty = -size * 1.02 + bob;
+    ctx.fillStyle = tagColor; roundRect(-tw / 2, ty - th, tw, th, th / 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, 0, ty - th / 2 + 1);
+    ctx.restore();
+  }
+  function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+  function spawn(x, y, v, rider, boosting, dt){
+    const n = Math.min(6, (v * dt) / 9 + (boosting ? 2 : 0));
+    for (let i = 0; i < n; i++){
+      if (boosting && Math.random() < 0.6){
+        const c = RIDERS[rider].sparks; parts.push({ x, y: y - Math.random() * 30, vx: -150 - Math.random() * 260, vy: -60 + Math.random() * 120, life: .45, max: .45, s: 2 + Math.random() * 3, c: c[Math.floor(Math.random() * c.length)], spark: true });
+      } else {
+        parts.push({ x: x + Math.random() * 6, y: y - Math.random() * 6, vx: -30 - Math.random() * 60, vy: -20 - Math.random() * 40, life: .7, max: .7, s: 3 + Math.random() * 6, c: "rgba(225,195,155,", spark: false });
+      }
+    }
+  }
+  function drawParts(dt){
+    for (let i = parts.length - 1; i >= 0; i--){
+      const p = parts[i]; p.life -= dt; if (p.life <= 0){ parts.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; if (!p.spark){ p.vy += 20 * dt; p.s += 8 * dt; }
+      const a = p.life / p.max, x = p.x - cam;
+      if (p.spark){ ctx.fillStyle = p.c; ctx.globalAlpha = a; ctx.fillRect(x, p.y, p.s * 3, p.s); ctx.globalAlpha = 1; }
+      else { ctx.fillStyle = p.c + (a * 0.6).toFixed(2) + ")"; ctx.beginPath(); ctx.arc(x, p.y, p.s, 0, 7); ctx.fill(); }
+    }
+    if (parts.length > 500) parts.splice(0, parts.length - 500);
+  }
+  function burstConfetti(n){
+    const cols = ["#E8412C", "#F6E27A", "#2FD15E", "#4FA8DE", "#D62D7A", "#FFFFFF"];
+    for (let i = 0; i < n; i++) confetti.push({ x: W / 2 + (Math.random() - .5) * W * 0.3, y: H * 0.35, vx: (Math.random() - .5) * 700, vy: -250 - Math.random() * 450, r: Math.random() * 6, vr: (Math.random() - .5) * 12, w: 6 + Math.random() * 6, h: 4 + Math.random() * 6, c: cols[i % cols.length], life: 2.6 });
+  }
+  function drawConfetti(dt){
+    for (let i = confetti.length - 1; i >= 0; i--){
+      const p = confetti[i]; p.life -= dt; if (p.life <= 0 || p.y > H + 20){ confetti.splice(i, 1); continue; }
+      p.vy += 700 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2))); ctx.restore();
+    }
+  }
+  function drawMinimap(){
+    const x0 = 16, x1 = W - 16, y = 14;
+    ctx.fillStyle = "rgba(255,255,255,.75)"; roundRect(x0, y - 4, x1 - x0, 8, 4); ctx.fill();
+    ctx.fillStyle = "#222"; ctx.fillRect(x1 - 6, y - 8, 6, 16);
+    const dot = (p, rider, mine) => {
+      const x = x0 + (x1 - x0 - 10) * p;
+      ctx.font = `${mine ? 22 : 18}px ${EMOJI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.save(); ctx.translate(x, y + 1); ctx.scale(-1, 1); ctx.fillText(RIDERS[rider].emoji, 0, 0); ctx.restore();
+    };
+    if (opp) dot(oppProgress(), opp.rider, false);
+    dot(progress(), me, true);
+  }
+
+  function frame(ts){
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, ((ts - lastTs) / 1000) || 0.016); lastTs = ts;
+    fit(); if (!W || !H) return;
+    const t = ts / 1000;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const k = 1 - Math.exp(-dt * 7);
+    const pm = disp.me, po = disp.op;
+    disp.me += (TRACK0 + progress() * TRACKLEN - disp.me) * k;
+    disp.op += (TRACK0 + oppProgress() * TRACKLEN - disp.op) * k;
+    const vMe = (disp.me - pm) / dt, vOp = (disp.op - po) / dt;
+    let camT = disp.me - W * 0.33;
+    camT = Math.max(0, Math.min(camT, FIN + 160 - W));
+    cam += (camT - cam) * (1 - Math.exp(-dt * 5));
+    const now = performance.now();
+    const boosting = now < boostUntil;
+    let sx = 0, sy = 0;
+    if (shake > 0){ sx = (Math.random() - .5) * 12 * shake; sy = (Math.random() - .5) * 8 * shake; shake = Math.max(0, shake - dt * 2.2); }
+    ctx.save(); ctx.translate(sx, sy);
+    const { trackTop, laneH } = drawScene(t);
+    const size = Math.max(34, Math.min(84, laneH * 0.82));
+    const lanes = [];
+    if (opp) lanes.push({ lane: 0, rider: opp.rider, x: disp.op, v: vOp, mine: false, tag: oppLabel(), boosting: false, wpm: oppWpm() });
+    lanes.push({ lane: opp ? 1 : 1, rider: me, x: disp.me, v: vMe, mine: true, tag: "You", boosting, wpm: mode === "racing" || mode === "done" ? liveWpm() : 0 });
+    for (const L of lanes){
+      const footY = trackTop + laneH * (L.lane + 1) - laneH * 0.1;
+      const moving = L.v > 15;
+      if (moving || L.boosting) spawn(L.x - size * 0.42, footY - 4, L.v, L.rider, L.boosting, dt);
+      L.footY = footY; L.moving = moving;
+    }
+    drawParts(dt);
+    for (const L of lanes) drawRider(L.rider, L.x - cam, L.footY, size, t + (L.mine ? 0 : 0.37), L.moving, L.boosting, L.tag, L.mine ? RIDERS[L.rider].color : "rgba(36,33,29,.8)", L.wpm);
+    // speed lines
+    const speed = Math.max(vMe, 0);
+    if (speed > 90 || boosting){
+      const n = boosting ? 16 : Math.min(10, speed / 40);
+      ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2;
+      for (let i = 0; i < n; i++){
+        const y = Math.random() * H, x = Math.random() * W, l = 40 + Math.random() * (boosting ? 160 : 80);
+        ctx.globalAlpha = 0.25 + Math.random() * 0.4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + l, y); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    drawMinimap();
+    drawConfetti(dt);
+  }
+  function oppWpm(){
+    if (!opp) return 0;
+    if (opp.kind === "live") return mode === "idle" ? 0 : Math.round(opp.wpm || 0);
+    return opp.wpm || 0;
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- page rendering ----------
+  function renderPassage(){
+    const el = $("passage"), t = passage.t;
+    if (el.dataset.key !== t){
+      el.textContent = "";
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < t.length; i++){ const s = document.createElement("span"); s.className = "c todo"; s.textContent = t[i]; frag.appendChild(s); }
+      el.appendChild(frag); el.dataset.key = t;
+    }
+    const kids = el.children;
+    for (let i = 0; i < kids.length; i++){
+      const cls = i < pos ? (zapped.has(i) ? "c zap" : "c ok") : (i === pos && mode === "racing") ? (errAt === pos ? "c cur err" : "c cur") : "c todo";
+      if (kids[i].className !== cls) kids[i].className = cls;
+    }
+    $("mSrc").textContent = passage.src ? "From: " + passage.src : "";
+  }
+  function renderStats(){
+    $("mWpm").textContent = liveWpm();
+    $("mAcc").textContent = accuracy();
+    $("mTime").textContent = (elapsed() / 1000).toFixed(1);
+    $("mStreak").textContent = streak;
+    $("boostFill").style.width = Math.round(boost * 100) + "%";
+    const full = boost >= 1 && mode === "racing";
+    $("boostBox").classList.toggle("full", full);
+    $("boostLabel").textContent = full ? "Press Enter!" : "Boost";
+    $("boostBtn").hidden = !(full && matchMedia("(pointer:coarse)").matches);
+  }
+  function renderHint(){
+    const h = $("hint");
+    h.textContent =
+      mode === "countdown" ? "Get ready. Start typing on your keyboard when the lights go green." :
+      mode === "racing" ? "Type! Mistakes don't move you: type the right key to keep going. Type 30 in a row to fill Boost, then press Enter to blast past the next word." :
+      mode === "done" ? "" :
+      live.state === "on" ? "Tap “I'm ready” below. The race starts when you're both ready." :
+      "Pick your ride, then start a race below. When the lights go green, just type.";
+    h.hidden = mode === "done";
+  }
+  function renderControls(){
+    $("pickHorse").setAttribute("aria-pressed", me === "horse");
+    $("pickBike").setAttribute("aria-pressed", me === "bike");
+    const busy = mode === "countdown" || mode === "racing";
+    ["botBtn", "botWpm", "useBtn", "sampleBtn", "ghostBtn", "pickHorse", "pickBike", "hostBtn", "joinBtn", "leaveBtn"].forEach(id => $(id).disabled = busy);
+    $("page").classList.toggle("idle", mode === "idle");
+    $("page").classList.toggle("live", mode === "racing");
+    renderLive();
+  }
+  function render(){ renderPassage(); renderStats(); renderHint(); renderControls(); }
+
+  // ---------- race flow ----------
+  function resetRun(){
+    pos = 0; errors = 0; keys = 0; errAt = -1; finishMs = 0; streak = 0; bestStreak = 0; boost = 0; boostUntil = 0;
+    zapped.clear(); rec = []; lastCode = "";
+    $("results").hidden = true; $("banner").hidden = true;
+  }
+  let cdTimers = [];
+  function countdown(){
+    cdTimers.forEach(clearTimeout); cdTimers = [];
+    mode = "countdown"; resetRun();
+    disp.me = TRACK0; disp.op = TRACK0; cam = 0; parts.length = 0;
+    if (opp && opp.kind === "live"){ opp.p = 0; opp.wpm = 0; opp.done = false; opp.fin = null; }
+    render(); focusTyper();
+    const lights = $("lights"), bulbs = lights.querySelectorAll("i");
+    bulbs.forEach(b => b.className = ""); lights.hidden = false;
+    [0, 700, 1400].forEach((ms, i) => cdTimers.push(setTimeout(() => { bulbs[i].className = "red"; sfx.tick(); }, ms)));
+    cdTimers.push(setTimeout(() => { bulbs.forEach(b => b.className = "green"); sfx.go(); startRacing(); }, 2100));
+    cdTimers.push(setTimeout(() => { lights.hidden = true; }, 2800));
+  }
+  function startRacing(){
+    mode = "racing"; t0 = performance.now();
+    if (opp && opp.kind !== "live"){ opp.start = t0; opp.endAt = null; }
+    clearInterval(timer); timer = setInterval(tick, 100);
+    focusTyper(); render();
+  }
+  let lastSent = 0;
+  function tick(){
+    const now = performance.now();
+    if (mode === "racing"){ recordUpTo(now - t0); renderStats(); }
+    if (opp && opp.kind !== "live" && opp.endAt == null && oppProgress() >= 1){ opp.endAt = now; if (mode === "racing") sfx.oops(); }
+    if (mode === "racing" && now - lastSent > 150){ lastSent = now; send({ type: "prog", p: progress(), wpm: liveWpm() }); }
+    if (mode === "done" && (!opp || opp.kind === "live" || opp.endAt != null)) clearInterval(timer);
+  }
+  function recordUpTo(ms){ const idx = Math.floor(ms / 250); while (rec.length <= idx) rec.push(pos); }
+  function finish(){
+    finishMs = performance.now() - t0;
+    recordUpTo(finishMs); rec.push(len());
+    mode = "done";
+    send({ type: "done", fin: Math.round(finishMs), wpm: finalWpm(), acc: accuracy() });
+    makeCode().then(c => { lastCode = c; showResults(false); }).catch(() => {});
+    const place = currentPlace();
+    if (place === 1){ sfx.win(); burstConfetti(160); shake = 0.5; } else sfx.finish();
+    showBanner(place === 1 ? "1st!" : place === 2 ? "2nd!" : "Finished!", place === 1);
+    showResults(true); render();
+  }
+  function currentPlace(){
+    if (!opp) return 0;
+    if (opp.kind === "live") return opp.done && typeof opp.fin === "number" && opp.fin < finishMs ? 2 : 1;
+    const of = opp.kind === "ghost" ? opp.f : (len() / 5) / opp.wpm * 60000;
+    return of < finishMs ? 2 : 1;
+  }
+  function showBanner(text, gold){
+    const b = $("banner"), s = $("bannerText");
+    s.textContent = text; s.className = gold ? "gold" : "";
+    b.hidden = false; b.classList.remove("fade"); void b.offsetWidth; b.classList.add("fade");
+    setTimeout(() => { b.hidden = true; }, 1500);
+  }
+  function showResults(){
+    if (mode !== "done") return;
+    const box = $("results"); box.hidden = false; box.textContent = "";
+    const place = currentPlace();
+    let note = "";
+    if (opp && opp.kind === "live"){
+      if (opp.done && typeof opp.fin === "number"){
+        const d = Math.abs(opp.fin - finishMs) / 1000;
+        note = place === 1 ? `You won by ${d.toFixed(1)} seconds. Your friend: ${Math.round(opp.wpm || 0)} WPM.` : `Your friend won by ${d.toFixed(1)} seconds with ${Math.round(opp.wpm || 0)} WPM.`;
+      } else note = "You crossed the line first! Your friend is still riding.";
+    } else if (opp){
+      const of = opp.kind === "ghost" ? opp.f : (len() / 5) / opp.wpm * 60000;
+      const who = opp.kind === "ghost" ? "your friend" : "the computer";
+      const d = Math.abs(of - finishMs) / 1000;
+      note = place === 1 ? `You beat ${who} by ${d.toFixed(1)} seconds.` : `${who[0].toUpperCase() + who.slice(1)} got there ${d.toFixed(1)} seconds ahead.`;
+    }
+    const big = document.createElement("div"); big.className = "big";
+    big.textContent = place === 1 ? "1st place!" : place === 2 ? "2nd place" : "Finished!";
+    const line = document.createElement("div");
+    line.textContent = `${finalWpm()} WPM · ${accuracy()}% accuracy · ${(finishMs / 1000).toFixed(1)} seconds · best streak ${bestStreak}`;
+    box.append(big, line);
+    if (note){ const n = document.createElement("div"); n.className = "small"; n.textContent = note; box.append(n); }
+    const row = document.createElement("div"); row.className = "row";
+    const again = document.createElement("button"); again.className = "go";
+    if (opp && opp.kind === "live" && live.state === "on"){ again.textContent = "Race again"; again.onclick = () => { unlockAudio(); setReady(true); }; }
+    else if (opp && opp.kind === "bot"){ again.textContent = "Race again"; again.onclick = () => { unlockAudio(); raceBot(); }; }
+    else again.hidden = true;
+    const copy = document.createElement("button");
+    copy.textContent = lastCode ? "Copy my race code" : "Making your race code…"; copy.disabled = !lastCode;
+    const tip = document.createElement("span"); tip.className = "small";
+    const out = document.createElement("textarea"); out.readOnly = true; out.hidden = true; out.value = lastCode; out.style.minHeight = "70px"; out.setAttribute("aria-label", "Your race code");
+    copy.onclick = () => {
+      if (!lastCode) return;
+      const showBox = () => { out.hidden = false; out.focus(); out.select(); tip.textContent = "Copy the code in this box and text it."; };
+      try { navigator.clipboard.writeText(lastCode).then(() => { tip.textContent = "Copied! Text it to your friend to race your run."; }, showBox); } catch { showBox(); }
+    };
+    row.append(again, copy, tip); box.append(row, out);
+  }
+
+  function raceBot(){
+    raceKind = "bot";
+    opp = { kind: "bot", wpm: +$("botWpm").value, rider: me === "horse" ? "bike" : "horse", start: 0, endAt: null };
+    countdown();
+  }
+
+  // ---------- typing ----------
+  function focusTyper(){ const t = $("typer"); try { t.focus({ preventScroll: true }); } catch { t.focus(); } }
+  function handleChar(ch){
+    if (mode !== "racing") return;
+    keys++;
+    if (ch === passage.t[pos]){
+      pos++; errAt = -1; streak++; bestStreak = Math.max(bestStreak, streak);
+      boost = Math.min(1, boost + 1 / 30);
+      if (pos >= len()){ finish(); return; }
+    } else {
+      errors++; errAt = pos; streak = 0; boost = Math.max(0, boost - 0.25); sfx.oops();
+    }
+    renderPassage(); renderStats();
+  }
+  function doBoost(){
+    if (mode !== "racing" || boost < 1) return;
+    let j = passage.t.indexOf(" ", pos);
+    j = j === -1 ? len() : j + 1;
+    for (let i = pos; i < j; i++) zapped.add(i);
+    pos = j; errAt = -1; boost = 0; boostUntil = performance.now() + 1300; shake = 0.9;
+    sfx.boost();
+    if (pos >= len()){ finish(); return; }
+    renderPassage(); renderStats(); focusTyper();
+  }
+  $("typer").addEventListener("input", e => {
+    const v = e.target.value; e.target.value = "";
+    const typed = v.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u00A0/g, " ");
+    for (const ch of typed) handleChar(ch);
+  });
+  $("typer").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); doBoost(); } });
+  $("boostBtn").addEventListener("click", doBoost);
+  $("page").addEventListener("click", () => { if (mode === "racing" || mode === "countdown") focusTyper(); });
+  $("stagewrap").addEventListener("click", () => { if (mode === "racing" || mode === "countdown") focusTyper(); });
+
+  // ---------- race codes (replays you text) ----------
+  function b64(u8){ let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function unb64(str){ str = str.replace(/-/g, "+").replace(/_/g, "/"); while (str.length % 4) str += "="; const s = atob(str); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  async function pipe(bytes, stream){ return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+  async function makeCode(){
+    let d = "", prev = 0;
+    for (const v of rec){ const c = Math.max(0, Math.min(35, v - prev)); d += c.toString(36); prev += c; }
+    const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, t: passage.t, s: passage.src || "", r: me, f: Math.round(finishMs), w: finalWpm(), d }));
+    try { if (window.CompressionStream) return "HVD1." + b64(await pipe(bytes, new CompressionStream("deflate-raw"))); } catch {}
+    return "HVD0." + b64(bytes);
+  }
+  async function readCode(raw){
+    const m = raw.replace(/[\u2013\u2014]/g, "--").replace(/\s+/g, "").match(/HVD([01])\.([A-Za-z0-9_-]+)/);
+    if (!m) throw new Error("no code");
+    let bytes = unb64(m[2]);
+    if (m[1] === "1") bytes = await pipe(bytes, new DecompressionStream("deflate-raw"));
+    const o = JSON.parse(new TextDecoder().decode(bytes));
+    if (typeof o.t !== "string" || o.t.length < 5 || typeof o.f !== "number" || o.f <= 0 || typeof o.d !== "string") throw new Error("bad");
+    const samples = []; let acc = 0;
+    for (const ch of o.d){ const v = parseInt(ch, 36); if (isNaN(v)) throw new Error("bad"); acc += v; samples.push(acc); }
+    return { t: clean(o.t).slice(0, MAX), src: typeof o.s === "string" ? o.s.slice(0, 80) : "", rider: o.r === "bike" ? "bike" : "horse", f: o.f, wpm: Math.round(+o.w) || 0, samples };
+  }
+  $("ghostBtn").onclick = async () => {
+    unlockAudio();
+    const note = $("codeNote");
+    let g;
+    try { g = await readCode($("codeIn").value); } catch { note.textContent = "That code didn't work. Ask for it again and paste the whole thing."; return; }
+    note.textContent = "";
+    passage = { t: g.t, src: g.src || "Friend's paragraph" };
+    raceKind = "ghost";
+    opp = { kind: "ghost", rider: g.rider, f: g.f, wpm: g.wpm, samples: g.samples, start: 0, endAt: null };
+    countdown();
+  };
+
+  // ---------- live racing (PeerJS, no sign-in) ----------
+  const live = { state: "off", peer: null, conn: null, host: false, code: "", myReady: false };
+  const PREFIX = "horse-vs-dirt-bike-";
+  const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
+  function liveNote(s){ $("liveNote").textContent = s || ""; }
+  function send(obj){ try { if (live.conn && live.conn.open) live.conn.send(obj); } catch {} }
+
+  function renderLive(){
+    $("liveStart").hidden = live.state !== "off";
+    $("liveWait").hidden = live.state !== "wait";
+    $("liveOn").hidden = live.state !== "on";
+    $("myCode").textContent = live.code || "····";
+    if (live.state === "on"){
+      const ul = $("racers"); ul.textContent = "";
+      const rows = [{ who: "You", rider: me, ready: live.myReady }, { who: "Friend", rider: opp && opp.kind === "live" ? opp.rider : null, ready: opp && opp.kind === "live" && opp.ready }];
+      for (const r of rows){
+        const li = document.createElement("li");
+        const a = document.createElement("span"); a.textContent = r.rider ? RIDERS[r.rider].emoji : "…";
+        const b = document.createElement("span"); b.textContent = r.who + (r.rider ? " · " + RIDERS[r.rider].name : "");
+        const c = document.createElement("span"); c.className = "pill" + (r.ready ? " ready" : ""); c.textContent = r.ready ? "ready" : "not ready";
+        li.append(a, b, c); ul.append(li);
+      }
+      const busy = mode === "countdown" || mode === "racing";
+      $("readyBtn").disabled = busy;
+      $("readyBtn").textContent = live.myReady ? "Not ready" : "I'm ready";
+    }
+  }
+  function teardown(msg){
+    try { live.conn && live.conn.close(); } catch {}
+    try { live.peer && live.peer.destroy(); } catch {}
+    live.conn = null; live.peer = null; live.state = "off"; live.code = ""; live.myReady = false;
+    if (opp && opp.kind === "live"){ opp = null; raceKind = null; }
+    if (mode === "countdown"){ cdTimers.forEach(clearTimeout); $("lights").hidden = true; mode = "idle"; }
+    liveNote(msg); render();
+  }
+  function hostRace(attempt = 0){
+    if (!window.Peer){ liveNote("Live racing couldn't load here. Try another network, or trade race codes."); return; }
+    teardown("");
+    let code = ""; for (let i = 0; i < 4; i++) code += LETTERS[Math.floor(Math.random() * LETTERS.length)];
+    live.host = true; live.code = code; live.state = "wait"; render();
+    liveNote("Setting up your race…");
+    const peer = new Peer(PREFIX + code.toLowerCase());
+    live.peer = peer;
+    peer.on("open", () => liveNote("Waiting for your friend to join…"));
+    peer.on("connection", c => {
+      if (live.conn && live.conn.open){ try { c.close(); } catch {} return; }
+      attachConn(c);
+    });
+    peer.on("error", err => {
+      if (err && err.type === "unavailable-id" && attempt < 3){ hostRace(attempt + 1); return; }
+      if (live.state === "on") return;
+      teardown("Couldn't start a live race (" + ((err && err.type) || "network") + "). Try again, or trade race codes.");
+    });
+  }
+  function joinRace(){
+    if (!window.Peer){ liveNote("Live racing couldn't load here. Try another network, or trade race codes."); return; }
+    const code = $("joinCode").value.toUpperCase().replace(/[^A-Z]/g, "");
+    if (code.length !== 4){ liveNote("Type the 4-letter code your friend sent."); return; }
+    teardown("");
+    live.host = false; live.code = code; live.state = "joining";
+    liveNote("Joining " + code + "…");
+    const peer = new Peer();
+    live.peer = peer;
+    peer.on("open", () => {
+      const c = peer.connect(PREFIX + code.toLowerCase(), { reliable: true });
+      attachConn(c);
+      setTimeout(() => { if (live.state === "joining") teardown("Couldn't reach that race. Check the code and that your friend's page is still open."); }, 12000);
+    });
+    peer.on("error", err => {
+      if (live.state === "on") return;
+      const t = err && err.type;
+      teardown(t === "peer-unavailable" ? "No race with that code. Check the letters, or ask your friend to start a new one." : "Couldn't connect (" + (t || "network") + "). Try again, or trade race codes.");
+    });
+  }
+  function attachConn(c){
+    live.conn = c;
+    c.on("open", () => {
+      live.state = "on"; live.myReady = false;
+      raceKind = "live";
+      opp = { kind: "live", rider: null, ready: false, p: 0, wpm: 0, done: false, fin: null };
+      liveNote("Connected! 🎉");
+      send({ type: "hello", rider: me });
+      if (live.host) send({ type: "pass", t: passage.t, src: passage.src });
+      sfx.finish(); render();
+    });
+    c.on("data", onMsg);
+    c.on("close", () => { if (live.conn === c) teardown("Your friend left the race."); });
+    c.on("error", () => {});
+  }
+  function onMsg(m){
+    if (!m || typeof m !== "object" || !opp || opp.kind !== "live") return;
+    switch (m.type){
+      case "hello": opp.rider = m.rider === "bike" ? "bike" : "horse"; break;
+      case "pass":
+        if (mode === "racing" || mode === "countdown" || typeof m.t !== "string") return;
+        passage = { t: trimTo(clean(m.t)), src: typeof m.src === "string" ? m.src.slice(0, 80) : "" };
+        if (mode === "done") mode = "idle";
+        resetRun(); $("pasteNote").textContent = "Your friend picked the paragraph.";
+        break;
+      case "ready": opp.ready = !!m.ready; maybeStart(); break;
+      case "start": if (!live.host && mode !== "racing" && mode !== "countdown"){ live.myReady = false; opp.ready = false; raceKind = "live"; countdown(); } break;
+      case "prog": if (typeof m.p === "number") opp.p = Math.max(0, Math.min(1, m.p)); if (typeof m.wpm === "number") opp.wpm = m.wpm; break;
+      case "done":
+        opp.done = true; opp.p = 1;
+        opp.fin = typeof m.fin === "number" ? m.fin : null; opp.wpm = typeof m.wpm === "number" ? m.wpm : opp.wpm;
+        if (mode === "done") showResults();
+        break;
+    }
+    render();
+  }
+  function setReady(v){
+    live.myReady = v;
+    if (v && mode === "done"){ mode = "idle"; resetRun(); }
+    send({ type: "ready", ready: v });
+    maybeStart(); render();
+  }
+  function maybeStart(){
+    if (!live.host || !live.myReady || !opp || opp.kind !== "live" || !opp.ready) return;
+    if (mode === "racing" || mode === "countdown") return;
+    live.myReady = false; opp.ready = false;
+    send({ type: "pass", t: passage.t, src: passage.src });
+    send({ type: "start" });
+    raceKind = "live"; countdown();
+  }
+  $("hostBtn").onclick = () => { unlockAudio(); hostRace(); };
+  $("joinBtn").onclick = () => { unlockAudio(); joinRace(); };
+  $("joinCode").addEventListener("keydown", e => { if (e.key === "Enter"){ unlockAudio(); joinRace(); } });
+  $("cancelBtn").onclick = () => teardown("");
+  $("leaveBtn").onclick = () => teardown("You left the race.");
+  $("readyBtn").onclick = () => { unlockAudio(); setReady(!live.myReady); };
+  $("copyCodeBtn").onclick = () => {
+    try { navigator.clipboard.writeText(live.code).then(() => liveNote("Code copied. Text it to your friend."), () => {}); } catch {}
+  };
+
+  // ---------- controls ----------
+  function pick(r){
+    me = r; store.set("hvd.rider", r);
+    send({ type: "hello", rider: r });
+    render();
+  }
+  $("pickHorse").onclick = () => pick("horse");
+  $("pickBike").onclick = () => pick("bike");
+  $("botBtn").onclick = () => { unlockAudio(); if (live.state === "on") teardown(""); raceBot(); };
+  $("bookChips").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    book = b.dataset.book;
+    [...$("bookChips").children].forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
+  function setPassage(p, note){
+    passage = p; if (mode === "done") mode = "idle"; resetRun();
+    send({ type: "pass", t: p.t, src: p.src });
+    $("pasteNote").textContent = note || ""; render();
+  }
+  $("useBtn").onclick = () => {
+    const raw = clean($("pasteBox").value), t = trimTo(raw);
+    if (t.length < 20){ $("pasteNote").textContent = "Paste a longer paragraph first (a sentence or two)."; return; }
+    setPassage({ t, src: book || "Your paragraph" }, t.length < raw.length ? `Trimmed to ${t.length} characters so it fits one race.` : `Ready: ${t.length} characters.`);
+  };
+  $("sampleBtn").onclick = () => {
+    sampleIdx = (sampleIdx + 1) % SAMPLES.length;
+    setPassage({ t: SAMPLES[sampleIdx], src: "Warm-up" }, "");
+  };
+  window.addEventListener("beforeunload", () => { try { live.peer && live.peer.destroy(); } catch {} });
+
+  render();
+})();
+</script>
+</body>
+</html>
