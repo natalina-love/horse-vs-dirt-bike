@@ -25,6 +25,7 @@ body{font-family:var(--text);font-size:16px;line-height:1.5;font-synthesis:none}
 h1{font-family:var(--display);font-weight:400;font-size:clamp(28px,6vw,50px);line-height:1;margin:0;text-wrap:balance}
 h1 .h{color:var(--horse)} h1 .b{color:var(--bike)} h1 .vs{color:var(--muted);font-size:.5em;vertical-align:middle;margin:0 .25em}
 .picks{display:flex;gap:8px;flex-wrap:wrap}
+.ico{width:1.7em;height:1.7em;vertical-align:middle;object-fit:contain}
 button,select{font:inherit;font-size:16px;border-radius:12px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:8px 14px;cursor:pointer;transition:transform .08s}
 button:active{transform:translateY(1px) scale(.98)}
 button.go{background:var(--ink);color:var(--paper);font-weight:700}
@@ -106,7 +107,7 @@ details summary{cursor:pointer;font-weight:700}
     <div class="me"><span>Racing as <b id="myNameEl"></b></span><button id="nameBtn" title="Get a new racer name">New name</button></div>
     <div class="picks" role="group" aria-label="Your ride">
       <button class="pick" id="pickHorse" aria-pressed="false">🐎 I'm the horse</button>
-      <button class="pick" id="pickBike" aria-pressed="false">🏍️ I'm the dirt bike</button>
+      <button class="pick" id="pickBike" aria-pressed="false"><img class="ico" alt="" data-bikeicon> I'm the dirt bike</button>
     </div>
   </div>
 
@@ -278,7 +279,9 @@ details summary{cursor:pointer;font-weight:700}
 
   // ---------- state ----------
   let me = store.get("hvd.rider") || "horse";
-  let myName = cleanName(store.get("hvd.name")) || newName(); store.set("hvd.name", myName);
+  let riderPicked = !!store.get("hvd.rider");
+  const sstore = { get(k){ try { return sessionStorage.getItem(k); } catch { return null; } }, set(k,v){ try { sessionStorage.setItem(k,v); } catch {} } };
+  let myName = cleanName(sstore.get("hvd.name")) || newName(); sstore.set("hvd.name", myName);
   let lang = ["en", "fr", "zh"].includes(store.get("hvd.lang")) ? store.get("hvd.lang") : "en";
   let passage = fromSet(lang, 0);
   let book = "A Court of Thorns and Roses";
@@ -515,6 +518,58 @@ details summary{cursor:pointer;font-weight:700}
     ctx.fillText("FINISH", bx + bw / 2, by + bh / 2 + 1);
   }
   function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  // A hand-drawn dirt bike with rider, facing right, standing on (0,0). s = overall size.
+  function drawDirtBike(c, s, t, moving, color){
+    const L = (x1, y1, x2, y2, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+    const O = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
+    const P = (pts, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(pts[0][0] * s, pts[0][1] * s); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0] * s, pts[i][1] * s); c.closePath(); c.fill(); };
+    const r = s * 0.2, rx = -s * 0.31, fx = s * 0.33, wy = -r;
+    const spin = moving ? t * 16 : 0;
+    const wheel = cx => {
+      O(cx, wy, r, "#1a1a1a");
+      c.fillStyle = "#1a1a1a";
+      for (let i = 0; i < 14; i++){
+        const a = spin + i * Math.PI * 2 / 14;
+        c.save(); c.translate(cx + Math.cos(a) * r, wy + Math.sin(a) * r); c.rotate(a); c.fillRect(-s * 0.012, -s * 0.022, s * 0.034, s * 0.044); c.restore();
+      }
+      O(cx, wy, r * 0.62, "#A4AAB2"); O(cx, wy, r * 0.52, "#2a2a2a");
+      c.strokeStyle = "#D6DAE0"; c.lineWidth = Math.max(1, s * 0.01);
+      for (let i = 0; i < 8; i++){ const a = spin + i * Math.PI / 4; c.beginPath(); c.moveTo(cx, wy); c.lineTo(cx + Math.cos(a) * r * 0.52, wy + Math.sin(a) * r * 0.52); c.stroke(); }
+      O(cx, wy, r * 0.14, "#D6DAE0");
+    };
+    wheel(rx); wheel(fx);
+    L(rx, wy, -s * 0.02, -s * 0.34, s * 0.05, "#333");            // swingarm
+    L(fx, wy, s * 0.2, -s * 0.62, s * 0.045, "#C9CED6");          // fork
+    L(-s * 0.05, -s * 0.36, s * 0.2, -s * 0.6, s * 0.05, "#222");  // frame
+    c.fillStyle = "#555"; c.beginPath(); c.roundRect ? c.roundRect(-s * 0.12, -s * 0.44, s * 0.2, s * 0.17, s * 0.03) : c.rect(-s * 0.12, -s * 0.44, s * 0.2, s * 0.17); c.fill();
+    L(-s * 0.02, -s * 0.3, -s * 0.4, -s * 0.47, s * 0.05, "#C9CED6"); // exhaust
+    O(-s * 0.42, -s * 0.48, s * 0.03, "#6E737B");
+    P([[0.19, -0.62], [0.03, -0.5], [-0.2, -0.5], [-0.5, -0.6], [-0.46, -0.64], [-0.1, -0.61], [0.09, -0.69]], color); // tank + rear fender
+    P([[-0.38, -0.615], [0.0, -0.64], [0.03, -0.61], [-0.38, -0.575]], "#1b1b1b");    // seat
+    c.fillStyle = color; c.beginPath();                                               // high front fender
+    c.moveTo(fx - r * 0.95, wy - r * 1.22); c.quadraticCurveTo(fx, wy - r * 1.7, fx + r * 1.15, wy - r * 1.1);
+    c.lineTo(fx + r * 1.05, wy - r * 0.98); c.quadraticCurveTo(fx, wy - r * 1.45, fx - r * 0.9, wy - r * 1.08); c.closePath(); c.fill();
+    c.fillStyle = "#fff"; c.beginPath(); c.ellipse(s * 0.215, -s * 0.6, s * 0.06, s * 0.08, 0.25, 0, Math.PI * 2); c.fill(); // number plate
+    c.fillStyle = "#24211D"; c.font = `${Math.round(s * 0.1)}px Bungee, Impact, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("7", s * 0.215, -s * 0.595);
+    L(s * 0.2, -s * 0.66, s * 0.11, -s * 0.73, s * 0.03, "#222");  // bars
+    // rider
+    L(-s * 0.12, -s * 0.66, s * 0.04, -s * 0.55, s * 0.075, "#2A2A2A");   // thigh
+    L(s * 0.04, -s * 0.55, -s * 0.02, -s * 0.38, s * 0.065, "#2A2A2A");   // shin
+    c.fillStyle = "#111"; c.fillRect(-s * 0.05, -s * 0.4, s * 0.09, s * 0.05); // boot
+    L(-s * 0.12, -s * 0.66, s * 0.0, -s * 0.87, s * 0.12, color);         // torso, leaning in
+    L(s * 0.0, -s * 0.85, s * 0.12, -s * 0.72, s * 0.055, color);         // arm
+    O(s * 0.13, -s * 0.72, s * 0.03, "#111");                             // glove
+    O(s * 0.05, -s * 0.97, s * 0.09, "#FFFFFF");                          // helmet
+    c.fillStyle = color; c.beginPath(); c.arc(s * 0.05, -s * 0.97, s * 0.09, Math.PI * 1.05, Math.PI * 1.55); c.lineTo(s * 0.05, -s * 0.97); c.closePath(); c.fill();
+    c.fillStyle = "#222"; c.fillRect(s * 0.075, -s * 1.0, s * 0.075, s * 0.045);  // goggles
+    P([[0.09, -1.05], [0.2, -1.03], [0.17, -1.0], [0.09, -1.01]], color);          // peak
+  }
+  function bikeIcon(px){
+    const cvs = document.createElement("canvas"); cvs.width = px * 2; cvs.height = px * 2;
+    const c = cvs.getContext("2d"); c.scale(2, 2); c.translate(px / 2, px * 0.95);
+    drawDirtBike(c, px * 0.9, 0, false, RIDERS.bike.color);
+    return cvs.toDataURL();
+  }
   function drawRider(rider, x, footY, size, t, moving, boosting, tag, tagColor, wpm){
     const R = RIDERS[rider];
     ctx.save(); ctx.translate(x, footY);
@@ -529,15 +584,16 @@ details summary{cursor:pointer;font-weight:700}
       gl.addColorStop(0, "rgba(255,220,120,.55)"); gl.addColorStop(1, "rgba(255,220,120,0)");
       ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, -size * 0.45, size * 0.9, 0, 7); ctx.fill();
     }
-    ctx.save(); ctx.translate(0, bob); ctx.rotate(rot); ctx.scale(-1, 1);
-    ctx.font = `${size}px ${EMOJI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-    ctx.fillText(R.emoji, 0, size * 0.1);
+    ctx.save(); ctx.translate(0, bob); ctx.rotate(rot);
+    if (rider === "bike") drawDirtBike(ctx, size, t, moving, R.color);
+    else { ctx.scale(-1, 1); ctx.font = `${size}px ${EMOJI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText(R.emoji, 0, size * 0.1); }
     ctx.restore();
     ctx.font = `700 ${Math.max(11, Math.round(size * 0.2))}px "Atkinson Hyperlegible", system-ui, sans-serif`;
     const label = wpm ? `${tag} · ${wpm}` : tag;
-    const tw = ctx.measureText(label).width + 14, th = Math.max(16, size * 0.28), ty = -size * 1.02 + bob;
-    ctx.fillStyle = tagColor; roundRect(-tw / 2, ty - th, tw, th, th / 2); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, 0, ty - th / 2 + 1);
+    const tw = ctx.measureText(label).width + 14, th = Math.max(16, size * 0.28), ty = -size * (rider === "bike" ? 1.1 : 1.02) + bob;
+    const dx = Math.max(0, 4 - (x - tw / 2)) - Math.max(0, (x + tw / 2) - (W - 4));
+    ctx.fillStyle = tagColor; roundRect(dx - tw / 2, ty - th, tw, th, th / 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, dx, ty - th / 2 + 1);
     ctx.restore();
   }
   function spawn(x, y, v, rider, boosting, dt){
@@ -935,7 +991,9 @@ details summary{cursor:pointer;font-weight:700}
       const rows = [{ who: myName + " (you)", rider: me, ready: live.myReady }, { who: oppLabel(), rider: opp && opp.kind === "live" ? opp.rider : null, ready: opp && opp.kind === "live" && opp.ready }];
       for (const r of rows){
         const li = document.createElement("li");
-        const a = document.createElement("span"); a.textContent = r.rider ? RIDERS[r.rider].emoji : "…";
+        const a = document.createElement("span");
+        if (r.rider === "bike"){ const im = document.createElement("img"); im.className = "ico"; im.alt = ""; im.src = BIKE_ICON; a.append(im); }
+        else a.textContent = r.rider ? RIDERS[r.rider].emoji : "…";
         const b = document.createElement("span"); b.textContent = r.who + (r.rider ? " · " + RIDERS[r.rider].name : "");
         const c = document.createElement("span"); c.className = "pill" + (r.ready ? " ready" : ""); c.textContent = r.ready ? "ready" : "here";
         li.append(a, b, c); ul.append(li);
@@ -1017,7 +1075,7 @@ details summary{cursor:pointer;font-weight:700}
       opp = { kind: "live", rider: null, ready: false, p: 0, wpm: 0, done: false, fin: null };
       if (mode === "done") mode = "idle";
       liveNote("Your friend is here! 🎉");
-      send({ type: "hello", rider: me, name: myName });
+      send({ type: "hello", rider: me, name: myName, picked: riderPicked });
       if (live.host){ sendPassage(); send({ type: "next", s: 5 }); startAuto(5); }
       sfx.finish(); render();
     });
@@ -1033,7 +1091,18 @@ details summary{cursor:pointer;font-weight:700}
   function onMsg(m){
     if (!m || typeof m !== "object" || !opp || opp.kind !== "live") return;
     switch (m.type){
-      case "hello": opp.rider = m.rider === "bike" ? "bike" : "horse"; opp.name = cleanName(m.name); break;
+      case "hello": {
+        opp.rider = m.rider === "bike" ? "bike" : "horse"; opp.name = cleanName(m.name); opp.picked = !!m.picked;
+        let changed = false;
+        // two of the same ride: whoever never picked one switches (if both did, the one who joined switches)
+        if (opp.rider === me && (mode === "idle" || mode === "done")){
+          const iYield = (!riderPicked && opp.picked) || (riderPicked === opp.picked && !live.host);
+          if (iYield){ me = me === "horse" ? "bike" : "horse"; changed = true; liveNote(`You're the ${RIDERS[me].name.toLowerCase()} this time, so you two are different.`); }
+        }
+        if (opp.name && opp.name === myName && !live.host){ myName = newName(); sstore.set("hvd.name", myName); changed = true; }
+        if (changed) send({ type: "hello", rider: me, name: myName, picked: riderPicked });
+        break;
+      }
       case "pass": {
         if (mode === "racing" || mode === "countdown" || typeof m.t !== "string") return;
         const t = trimTo(clean(m.t)); if (!t) return;
@@ -1080,8 +1149,8 @@ details summary{cursor:pointer;font-weight:700}
   };
 
   // ---------- controls ----------
-  function pick(r){ me = r; store.set("hvd.rider", r); send({ type: "hello", rider: r, name: myName }); render(); }
-  $("nameBtn").onclick = () => { myName = newName(); store.set("hvd.name", myName); send({ type: "hello", rider: me, name: myName }); render(); };
+  function pick(r){ me = r; riderPicked = true; store.set("hvd.rider", r); send({ type: "hello", rider: r, name: myName, picked: true }); render(); }
+  $("nameBtn").onclick = () => { myName = newName(); sstore.set("hvd.name", myName); send({ type: "hello", rider: me, name: myName, picked: riderPicked }); render(); };
   $("pickHorse").onclick = () => pick("horse");
   $("pickBike").onclick = () => pick("bike");
   $("botBtn").onclick = () => { unlockAudio(); raceBot(); };
@@ -1111,6 +1180,8 @@ details summary{cursor:pointer;font-weight:700}
   window.addEventListener("beforeunload", () => { try { live.peer && live.peer.destroy(); } catch {} });
   window.addEventListener("resize", () => renderPassage());
 
+  const BIKE_ICON = bikeIcon(40);
+  document.querySelectorAll("[data-bikeicon]").forEach(i => { i.src = BIKE_ICON; });
   render();
   connectRoom();
 })();
