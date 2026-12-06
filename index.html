@@ -83,8 +83,10 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-vis
 .small{font-size:14px;color:var(--muted)}
 textarea,input[type=text]{font:inherit;font-size:16px;width:100%;border:2px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:var(--ink)}
 textarea{min-height:100px;resize:vertical}
-#joinCode{width:8.5em;text-transform:uppercase;letter-spacing:.2em;font-family:var(--display)}
-.bigcode{font-family:var(--display);font-size:46px;letter-spacing:.12em;line-height:1}
+.bigline{font-family:var(--display);font-size:22px;line-height:1.2}
+.me{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:15px;color:var(--muted)}
+.me b{color:var(--ink);font-size:18px}
+#nameBtn{padding:2px 10px;font-size:14px}
 .racers{display:grid;gap:6px;margin:0;padding:0;list-style:none}
 .racers li{display:flex;gap:8px;align-items:center}
 .pill{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:99px;padding:2px 8px;background:var(--line)}
@@ -101,6 +103,7 @@ details summary{cursor:pointer;font-weight:700}
 <div class="wrap">
   <div class="top">
     <h1><span class="h">Horse</span><span class="vs">vs</span><span class="b">Dirt Bike</span></h1>
+    <div class="me"><span>Racing as <b id="myNameEl"></b></span><button id="nameBtn" title="Get a new racer name">New name</button></div>
     <div class="picks" role="group" aria-label="Your ride">
       <button class="pick" id="pickHorse" aria-pressed="false">🐎 I'm the horse</button>
       <button class="pick" id="pickBike" aria-pressed="false">🏍️ I'm the dirt bike</button>
@@ -136,25 +139,19 @@ details summary{cursor:pointer;font-weight:700}
   <div class="panel">
     <div class="card" id="liveCard">
       <h2>Race a friend, live</h2>
-      <div id="liveStart">
-        <div class="small">No sign-in for anyone. One of you starts a race and texts the code. The other types it in.</div>
-        <div class="row" style="margin-top:10px"><button class="go" id="hostBtn">Start a race</button></div>
-        <div class="row" style="margin-top:10px">
-          <label class="small" for="joinCode">Got a code?</label>
-          <input type="text" id="joinCode" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button id="joinBtn">Join</button>
-        </div>
+      <div id="liveOff" hidden>
+        <div class="small">You left the live race.</div>
+        <div class="row" style="margin-top:8px"><button class="go" id="rejoinBtn">Join the race again</button></div>
       </div>
-      <div id="liveWait" hidden>
-        <div class="small">Your race code</div>
-        <div class="bigcode" id="myCode">····</div>
-        <div class="row"><button id="copyCodeBtn">Copy code</button><button id="cancelBtn">Cancel</button></div>
-        <div class="small">Text this code to your friend. Keep this page open: the race starts when they join.</div>
+      <div id="liveWait">
+        <div class="bigline" id="waitLine">Looking for your friend…</div>
+        <div class="small">No code, no sign-in. Your friend just opens this same page, and you're connected. The race starts by itself.</div>
+        <div class="row" style="margin-top:8px"><button id="copyLinkBtn">Copy the link</button></div>
       </div>
       <div id="liveOn" hidden>
         <ul class="racers" id="racers"></ul>
-        <div class="row"><button class="go" id="readyBtn">I'm ready</button><button id="leaveBtn">Leave</button></div>
-        <div class="small">When you've both tapped “I'm ready” (or pressed Enter), the lights count down for both of you. After that, races keep coming every few seconds until someone taps Stop.</div>
+        <div class="row"><button class="go" id="readyBtn">Race now</button><button id="leaveBtn">Leave</button></div>
+        <div class="small">Races keep coming every few seconds. Tap Stop on the track to take a break, then Race now (or Enter) to go again.</div>
       </div>
       <div class="small" id="liveNote" role="status"></div>
     </div>
@@ -264,6 +261,12 @@ details summary{cursor:pointer;font-weight:700}
     zh: "Chinese paragraphs: type with your pinyin keyboard and pick each character. Speed counts characters per minute. Every new race brings the next one."
   };
   const MAX = 700;
+  const ADJ = ["Dynamic", "Swift", "Brave", "Wild", "Lucky", "Daring", "Dazzling", "Mighty", "Cosmic", "Fearless", "Zippy", "Dreamy", "Fierce", "Merry", "Bold", "Sparkly"];
+  const COL = ["Violet", "Coral", "Pink", "Golden", "Ruby", "Indigo", "Scarlet", "Silver", "Amber", "Rose", "Lilac", "Emerald", "Copper", "Sapphire", "Crimson", "Peach"];
+  const ANI = ["Coyote", "Fox", "Horse", "Falcon", "Otter", "Panda", "Tiger", "Rabbit", "Wolf", "Dolphin", "Hawk", "Lynx", "Badger", "Owl", "Pony", "Unicorn"];
+  const pickOne = a => a[Math.floor(Math.random() * a.length)];
+  const newName = () => `${pickOne(ADJ)} ${pickOne(COL)} ${pickOne(ANI)}`;
+  const cleanName = n => typeof n === "string" ? n.replace(/[^A-Za-z ]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) : "";
   const ZH_PUNCT = "，。！？、；：";
   const LOOSE = { "，": ",", "。": ".", "！": "!", "？": "?", "；": ";", "：": ":", "、": "," };
   const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
@@ -275,6 +278,7 @@ details summary{cursor:pointer;font-weight:700}
 
   // ---------- state ----------
   let me = store.get("hvd.rider") || "horse";
+  let myName = cleanName(store.get("hvd.name")) || newName(); store.set("hvd.name", myName);
   let lang = ["en", "fr", "zh"].includes(store.get("hvd.lang")) ? store.get("hvd.lang") : "en";
   let passage = fromSet(lang, 0);
   let book = "A Court of Thorns and Roses";
@@ -326,7 +330,7 @@ details summary{cursor:pointer;font-weight:700}
     }
     return Math.min(1, ms / botFinishMs());
   }
-  function oppLabel(){ return !opp ? "" : opp.kind === "bot" ? "Computer" : opp.kind === "ghost" ? "Friend's run" : "Friend"; }
+  function oppLabel(){ return !opp ? "" : opp.kind === "bot" ? "Computer" : opp.kind === "ghost" ? "Friend's run" : (opp.name || "Friend"); }
   function oppWpm(){ if (!opp) return 0; if (opp.kind === "live") return mode === "idle" ? 0 : Math.round(opp.wpm || 0); return opp.wpm || 0; }
 
   // ---------- sound ----------
@@ -592,7 +596,7 @@ details summary{cursor:pointer;font-weight:700}
     drawScene(t, g);
     const lanes = [];
     if (opp) lanes.push({ lane: 0, rider: opp.rider, x: disp.op, v: vOp, p: pOp, mine: false, tag: oppLabel(), boosting: false, wpm: oppWpm() });
-    lanes.push({ lane: 1, rider: me, x: disp.me, v: vMe, p: pMe, mine: true, tag: "You", boosting, wpm: racing || mode === "done" ? liveWpm() : 0 });
+    lanes.push({ lane: 1, rider: me, x: disp.me, v: vMe, p: pMe, mine: true, tag: myName, boosting, wpm: racing || mode === "done" ? liveWpm() : 0 });
     for (const L of lanes){
       L.footY = g.trackTop + g.laneH * (L.lane + 1) - g.laneH * 0.1;
       L.moving = (racing && L.p < 1) || L.v > 12;
@@ -653,16 +657,18 @@ details summary{cursor:pointer;font-weight:700}
       mode === "countdown" ? (zh() ? "Get ready. Switch to your pinyin keyboard. Start when the lights go green." : "Get ready. Start typing on your keyboard when the lights go green.") :
       mode === "racing" ? (zh() ? "Type the pinyin and pick each character. Wrong characters don't move you. 15 right in a row fills Boost, then press Enter." : "Type! Mistakes don't move you: type the right key to keep going. 30 right in a row fills Boost, then press Enter to blast past the next word.") :
       (live.state === "on" && live.myReady) ? "You're ready! Waiting for your friend." :
-      (live.state === "on" && opp && opp.ready) ? "Your friend is ready! Press Enter or tap “I'm ready” to start." :
-      live.state === "on" ? "Press Enter or tap “I'm ready”. The race starts when you're both ready." :
-      "Pick your ride, then start a race below. When the lights go green, just type.";
+      (live.state === "on" && opp && opp.ready) ? `${oppLabel()} is ready! Press Enter or tap “Race now”.` :
+      live.state === "on" ? "Press Enter or tap “Race now”." :
+      "Pick your ride. When your friend opens this page, the race starts by itself. Or race the computer below. When the lights go green, just type.";
     h.hidden = mode === "done";
   }
   function renderControls(){
     $("pickHorse").setAttribute("aria-pressed", me === "horse");
     $("pickBike").setAttribute("aria-pressed", me === "bike");
     const busy = mode === "countdown" || mode === "racing";
-    ["botBtn", "botWpm", "useBtn", "sampleBtn", "ghostBtn", "pickHorse", "pickBike", "hostBtn", "joinBtn", "leaveBtn"].forEach(id => $(id).disabled = busy);
+    ["botBtn", "botWpm", "useBtn", "sampleBtn", "ghostBtn", "pickHorse", "pickBike", "leaveBtn", "nameBtn"].forEach(id => $(id).disabled = busy);
+    $("botBtn").disabled = busy || live.state === "on"; $("ghostBtn").disabled = busy || live.state === "on";
+    $("myNameEl").textContent = myName;
     [...$("langChips").children].forEach(b => { b.setAttribute("aria-pressed", b.dataset.lang === passage.lang); b.disabled = busy; });
     [...$("botWpm").options].forEach(o => o.textContent = o.value + " " + unit());
     $("langNote").textContent = LANG_NOTE[passage.lang] || LANG_NOTE.en;
@@ -739,8 +745,8 @@ details summary{cursor:pointer;font-weight:700}
     if (opp && opp.kind === "live"){
       if (opp.done && typeof opp.fin === "number"){
         const d = Math.abs(opp.fin - finishMs) / 1000;
-        note = place === 1 ? `You won by ${d.toFixed(1)} seconds. Your friend: ${Math.round(opp.wpm || 0)} ${unit()}.` : `Your friend won by ${d.toFixed(1)} seconds with ${Math.round(opp.wpm || 0)} ${unit()}.`;
-      } else note = "You crossed the line first! Your friend is still riding.";
+        note = place === 1 ? `You beat ${oppLabel()} by ${d.toFixed(1)} seconds. ${oppLabel()}: ${Math.round(opp.wpm || 0)} ${unit()}.` : `${oppLabel()} won by ${d.toFixed(1)} seconds with ${Math.round(opp.wpm || 0)} ${unit()}.`;
+      } else note = `You crossed the line first! ${oppLabel()} is still riding.`;
     } else if (opp){
       const of = opp.kind === "ghost" ? opp.f : botFinishMs();
       const who = opp.kind === "ghost" ? "your friend" : "the computer";
@@ -753,7 +759,7 @@ details summary{cursor:pointer;font-weight:700}
     line.textContent = `${finalWpm()} ${unit()} · ${accuracy()}% accuracy · ${(finishMs / 1000).toFixed(1)} seconds · best streak ${bestStreak}`;
     box.append(big, line);
     if (note){ const n = document.createElement("div"); n.className = "small"; n.textContent = note; box.append(n); }
-    if (opp && opp.kind === "live" && opp.ready && !auto.timer){ const r = document.createElement("div"); r.className = "rematch"; r.textContent = "Your friend wants a rematch! Press Enter."; box.append(r); }
+    if (opp && opp.kind === "live" && opp.ready && !auto.timer){ const r = document.createElement("div"); r.className = "rematch"; r.textContent = `${oppLabel()} wants a rematch! Press Enter.`; box.append(r); }
     const row = document.createElement("div"); row.className = "row";
     const again = document.createElement("button"); again.className = "go";
     again.textContent = "Race again (Enter)"; again.hidden = !canRaceAgain();
@@ -778,7 +784,7 @@ details summary{cursor:pointer;font-weight:700}
     $("nextNum").textContent = auto.left > 0 ? auto.left : "…";
   }
   function startAuto(secs){
-    if (auto.timer || auto.stopped || mode !== "done") return;
+    if (auto.timer || auto.stopped || (mode !== "done" && mode !== "idle")) return;
     auto.left = secs; auto.waiting = false; renderAuto();
     auto.timer = setInterval(() => {
       auto.left--;
@@ -795,7 +801,7 @@ details summary{cursor:pointer;font-weight:700}
     renderAuto(); if (mode === "done") showResults();
   }
   function autoGo(){
-    if (!opp || mode !== "done") return;
+    if (!opp || (mode !== "done" && mode !== "idle")) return;
     if (opp.kind === "live"){ if (live.host){ live.myReady = true; opp.ready = true; maybeStart(); } }
     else raceAgain();
   }
@@ -900,7 +906,6 @@ details summary{cursor:pointer;font-weight:700}
     let g;
     try { g = await readCode($("codeIn").value); } catch { note.textContent = "That code didn't work. Ask for it again and paste the whole thing."; return; }
     note.textContent = "";
-    if (live.state !== "off") teardown("");
     passage = { t: g.t, src: g.src || "Friend's paragraph", lang: g.lang, set: null };
     raceKind = "ghost";
     opp = { kind: "ghost", rider: g.rider, f: g.f, wpm: g.wpm, samples: g.samples, start: 0, endAt: null };
@@ -910,94 +915,125 @@ details summary{cursor:pointer;font-weight:700}
   // ---------- live racing (PeerJS, no sign-in) ----------
   const live = { state: "off", peer: null, conn: null, host: false, code: "", myReady: false };
   const PREFIX = "horse-vs-dirt-bike-";
-  const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
-  function liveNote(s){ $("liveNote").textContent = s || ""; }
+    function liveNote(s){ $("liveNote").textContent = s || ""; }
   function send(obj){ try { if (live.conn && live.conn.open) live.conn.send(obj); } catch {} }
   function sendPassage(){ send({ type: "pass", t: passage.t, src: passage.src, lang: passage.lang }); }
 
+  // Everyone who opens the same link lands in the same race. The first one in
+  // holds the race; the next one joins them. No codes.
+  const ROOM = (location.hash.slice(1).toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 30)) || "main";
+  const ROOM_ID = PREFIX + "room-" + ROOM;
+  let wantLive = true, retryT = null;
+
   function renderLive(){
-    $("liveStart").hidden = live.state !== "off" && live.state !== "joining";
-    $("liveWait").hidden = live.state !== "wait";
+    $("liveOff").hidden = live.state !== "off";
+    $("liveWait").hidden = !(live.state === "wait" || live.state === "connecting");
     $("liveOn").hidden = live.state !== "on";
-    $("myCode").textContent = live.code || "····";
+    $("waitLine").textContent = live.state === "connecting" ? "Looking for your friend…" : "Waiting for your friend…";
     if (live.state === "on"){
       const ul = $("racers"); ul.textContent = "";
-      const rows = [{ who: "You", rider: me, ready: live.myReady }, { who: "Friend", rider: opp && opp.kind === "live" ? opp.rider : null, ready: opp && opp.kind === "live" && opp.ready }];
+      const rows = [{ who: myName + " (you)", rider: me, ready: live.myReady }, { who: oppLabel(), rider: opp && opp.kind === "live" ? opp.rider : null, ready: opp && opp.kind === "live" && opp.ready }];
       for (const r of rows){
         const li = document.createElement("li");
         const a = document.createElement("span"); a.textContent = r.rider ? RIDERS[r.rider].emoji : "…";
         const b = document.createElement("span"); b.textContent = r.who + (r.rider ? " · " + RIDERS[r.rider].name : "");
-        const c = document.createElement("span"); c.className = "pill" + (r.ready ? " ready" : ""); c.textContent = r.ready ? "ready" : "not ready";
+        const c = document.createElement("span"); c.className = "pill" + (r.ready ? " ready" : ""); c.textContent = r.ready ? "ready" : "here";
         li.append(a, b, c); ul.append(li);
       }
       $("readyBtn").disabled = mode === "countdown" || mode === "racing";
-      $("readyBtn").textContent = live.myReady ? "Not ready" : "I'm ready";
+      $("readyBtn").textContent = live.myReady ? "Not ready" : "Race now";
     }
   }
-  function teardown(msg){
+  function abortLocalRace(){
+    if (mode === "countdown" || mode === "racing"){
+      cdTimers.forEach(clearTimeout); $("lights").hidden = true; clearInterval(timer);
+      mode = "idle"; resetRun();
+    }
+  }
+  function dropOpp(){
+    if (opp && opp.kind === "live"){
+      opp = null; raceKind = null;
+      if (mode === "countdown" || mode === "racing") abortLocalRace();
+    }
+    live.myReady = false;
+    stopAuto(false, true);
+  }
+  function cleanupPeer(){
     try { live.conn && live.conn.close(); } catch {}
     try { live.peer && live.peer.destroy(); } catch {}
-    live.conn = null; live.peer = null; live.state = "off"; live.code = ""; live.myReady = false;
-    if (opp && opp.kind === "live"){ opp = null; raceKind = null; }
-    if (mode === "countdown"){ cdTimers.forEach(clearTimeout); $("lights").hidden = true; mode = "idle"; }
-    stopAuto(false, true);
-    liveNote(msg); render();
+    live.conn = null; live.peer = null;
+    dropOpp();
   }
-  function hostRace(attempt = 0){
-    if (!window.Peer){ liveNote("Live racing couldn't load here. Try another network, or trade race codes."); return; }
-    teardown("");
-    let code = ""; for (let i = 0; i < 4; i++) code += LETTERS[Math.floor(Math.random() * LETTERS.length)];
-    live.host = true; live.code = code; live.state = "wait"; render();
-    liveNote("Setting up your race…");
-    const peer = new Peer(PREFIX + code.toLowerCase());
+  function scheduleRetry(msg){
+    cleanupPeer();
+    live.state = wantLive ? "connecting" : "off";
+    liveNote(msg || ""); render();
+    clearTimeout(retryT);
+    if (wantLive) retryT = setTimeout(connectRoom, 1800 + Math.random() * 1700);
+  }
+  function connectRoom(){
+    if (!wantLive) return;
+    if (!window.Peer){ live.state = "off"; liveNote("Live racing couldn't load here. Try another network, or trade race codes."); render(); return; }
+    cleanupPeer();
+    live.state = "connecting"; live.host = true; render();
+    const peer = new Peer(ROOM_ID);
     live.peer = peer;
-    peer.on("open", () => liveNote("Waiting for your friend to join…"));
-    peer.on("connection", c => { if (live.conn && live.conn.open){ try { c.close(); } catch {} return; } attachConn(c); });
+    peer.on("open", () => { if (live.peer !== peer) return; live.state = "wait"; liveNote(""); render(); });
+    peer.on("connection", c => {
+      if (live.conn && live.conn.open){ try { c.close(); } catch {} return; }
+      attachConn(c);
+    });
+    peer.on("disconnected", () => { try { if (!peer.destroyed) peer.reconnect(); } catch {} });
     peer.on("error", err => {
-      if (err && err.type === "unavailable-id" && attempt < 3){ hostRace(attempt + 1); return; }
+      if (live.peer !== peer) return;
+      const t = err && err.type;
+      if (t === "unavailable-id"){ joinRoom(); return; }   // someone is already here: join them
       if (live.state === "on") return;
-      teardown("Couldn't start a live race (" + ((err && err.type) || "network") + "). Try again, or trade race codes.");
+      scheduleRetry("Having trouble reaching the race (" + (t || "network") + "). Trying again…");
     });
   }
-  function joinRace(){
-    if (!window.Peer){ liveNote("Live racing couldn't load here. Try another network, or trade race codes."); return; }
-    const code = $("joinCode").value.toUpperCase().replace(/[^A-Z]/g, "");
-    if (code.length !== 4){ liveNote("Type the 4-letter code your friend sent."); return; }
-    teardown("");
-    live.host = false; live.code = code; live.state = "joining";
-    liveNote("Joining " + code + "…");
+  function joinRoom(){
+    try { live.peer && live.peer.destroy(); } catch {}
+    live.host = false; live.state = "connecting"; render();
     const peer = new Peer();
     live.peer = peer;
     peer.on("open", () => {
-      attachConn(peer.connect(PREFIX + code.toLowerCase(), { reliable: true }));
-      setTimeout(() => { if (live.state === "joining") teardown("Couldn't reach that race. Check the code and that your friend's page is still open."); }, 12000);
+      if (live.peer !== peer) return;
+      attachConn(peer.connect(ROOM_ID, { reliable: true }));
+      setTimeout(() => { if (live.peer === peer && live.state === "connecting") scheduleRetry(""); }, 10000);
     });
     peer.on("error", err => {
-      if (live.state === "on") return;
-      const t = err && err.type;
-      teardown(t === "peer-unavailable" ? "No race with that code. Check the letters, or ask your friend to start a new one." : "Couldn't connect (" + (t || "network") + "). Try again, or trade race codes.");
+      if (live.peer !== peer || live.state === "on") return;
+      scheduleRetry((err && err.type) === "peer-unavailable" ? "" : "Trying again…");
     });
   }
   function attachConn(c){
     live.conn = c;
     c.on("open", () => {
+      if (live.conn !== c) return;
+      abortLocalRace();
       live.state = "on"; live.myReady = false;
       raceKind = "live";
       opp = { kind: "live", rider: null, ready: false, p: 0, wpm: 0, done: false, fin: null };
       if (mode === "done") mode = "idle";
-      liveNote("Connected! 🎉");
-      send({ type: "hello", rider: me });
-      if (live.host) sendPassage();
+      liveNote("Your friend is here! 🎉");
+      send({ type: "hello", rider: me, name: myName });
+      if (live.host){ sendPassage(); send({ type: "next", s: 5 }); startAuto(5); }
       sfx.finish(); render();
     });
     c.on("data", onMsg);
-    c.on("close", () => { if (live.conn === c) teardown("Your friend left the race."); });
+    c.on("close", () => {
+      if (live.conn !== c) return;
+      live.conn = null; dropOpp();
+      if (live.host && live.peer && !live.peer.destroyed){ live.state = "wait"; liveNote("Your friend left. They can come back any time with the same link."); render(); }
+      else scheduleRetry("Your friend left. Waiting for them to come back…");
+    });
     c.on("error", () => {});
   }
   function onMsg(m){
     if (!m || typeof m !== "object" || !opp || opp.kind !== "live") return;
     switch (m.type){
-      case "hello": opp.rider = m.rider === "bike" ? "bike" : "horse"; break;
+      case "hello": opp.rider = m.rider === "bike" ? "bike" : "horse"; opp.name = cleanName(m.name); break;
       case "pass": {
         if (mode === "racing" || mode === "countdown" || typeof m.t !== "string") return;
         const t = trimTo(clean(m.t)); if (!t) return;
@@ -1015,7 +1051,7 @@ details summary{cursor:pointer;font-weight:700}
         opp.fin = typeof m.fin === "number" ? m.fin : null; opp.wpm = typeof m.wpm === "number" ? m.wpm : opp.wpm;
         if (mode === "done"){ showResults(); maybeAuto(); }
         break;
-      case "next": if (!live.host && mode === "done") startAuto(Math.max(1, Math.min(9, +m.s || 5))); break;
+      case "next": if (!live.host && (mode === "done" || mode === "idle")){ auto.stopped = false; startAuto(Math.max(1, Math.min(9, +m.s || 5))); } break;
       case "stop": stopAuto(false, false); break;
     }
     render();
@@ -1035,19 +1071,20 @@ details summary{cursor:pointer;font-weight:700}
     send({ type: "start" });
     raceKind = "live"; countdown();
   }
-  $("hostBtn").onclick = () => { unlockAudio(); hostRace(); };
-  $("joinBtn").onclick = () => { unlockAudio(); joinRace(); };
-  $("joinCode").addEventListener("keydown", e => { if (e.key === "Enter"){ unlockAudio(); joinRace(); } });
-  $("cancelBtn").onclick = () => teardown("");
-  $("leaveBtn").onclick = () => teardown("You left the race.");
-  $("readyBtn").onclick = () => { unlockAudio(); setReady(!live.myReady); };
-  $("copyCodeBtn").onclick = () => { try { navigator.clipboard.writeText(live.code).then(() => liveNote("Code copied. Text it to your friend."), () => {}); } catch {} };
+  $("leaveBtn").onclick = () => { wantLive = false; clearTimeout(retryT); cleanupPeer(); live.state = "off"; liveNote(""); render(); };
+  $("rejoinBtn").onclick = () => { unlockAudio(); wantLive = true; connectRoom(); };
+  $("readyBtn").onclick = () => { unlockAudio(); if (live.host && auto.timer && opp){ stopAuto(false, true); live.myReady = true; opp.ready = true; maybeStart(); render(); return; } setReady(!live.myReady); };
+  $("copyLinkBtn").onclick = () => {
+    const url = location.href;
+    try { navigator.clipboard.writeText(url).then(() => liveNote("Link copied. Text it to your friend."), () => liveNote(url)); } catch { liveNote(url); }
+  };
 
   // ---------- controls ----------
-  function pick(r){ me = r; store.set("hvd.rider", r); send({ type: "hello", rider: r }); render(); }
+  function pick(r){ me = r; store.set("hvd.rider", r); send({ type: "hello", rider: r, name: myName }); render(); }
+  $("nameBtn").onclick = () => { myName = newName(); store.set("hvd.name", myName); send({ type: "hello", rider: me, name: myName }); render(); };
   $("pickHorse").onclick = () => pick("horse");
   $("pickBike").onclick = () => pick("bike");
-  $("botBtn").onclick = () => { unlockAudio(); if (live.state !== "off") teardown(""); raceBot(); };
+  $("botBtn").onclick = () => { unlockAudio(); raceBot(); };
   $("bookChips").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     book = b.dataset.book;
@@ -1075,6 +1112,7 @@ details summary{cursor:pointer;font-weight:700}
   window.addEventListener("resize", () => renderPassage());
 
   render();
+  connectRoom();
 })();
 </script>
 </body>
