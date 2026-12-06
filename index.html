@@ -545,7 +545,9 @@ details summary{cursor:pointer;font-weight:700}
       mode === "countdown" ? "Get ready. Start typing on your keyboard when the lights go green." :
       mode === "racing" ? "Type! Mistakes don't move you: type the right key to keep going. Type 30 in a row to fill Boost, then press Enter to blast past the next word." :
       mode === "done" ? "" :
-      live.state === "on" ? "Tap “I'm ready” below. The race starts when you're both ready." :
+      (live.state === "on" && live.myReady) ? "You're ready! Waiting for your friend to press Enter or tap “I'm ready”." :
+      (live.state === "on" && opp && opp.ready) ? "Your friend is ready! Press Enter or tap “I'm ready” to start." :
+      live.state === "on" ? "Press Enter or tap “I'm ready”. The race starts when you're both ready." :
       "Pick your ride, then start a race below. When the lights go green, just type.";
     h.hidden = mode === "done";
   }
@@ -640,10 +642,15 @@ details summary{cursor:pointer;font-weight:700}
     box.append(big, line);
     if (note){ const n = document.createElement("div"); n.className = "small"; n.textContent = note; box.append(n); }
     const row = document.createElement("div"); row.className = "row";
-    const again = document.createElement("button"); again.className = "go";
-    if (opp && opp.kind === "live" && live.state === "on"){ again.textContent = "Race again"; again.onclick = () => { unlockAudio(); setReady(true); }; }
-    else if (opp && opp.kind === "bot"){ again.textContent = "Race again"; again.onclick = () => { unlockAudio(); raceBot(); }; }
-    else again.hidden = true;
+    const again = document.createElement("button"); again.className = "go"; again.id = "againBtn";
+    again.textContent = "Race again (Enter)";
+    again.onclick = () => { unlockAudio(); raceAgain(); };
+    again.hidden = !canRaceAgain();
+    if (opp && opp.kind === "live" && opp.ready){
+      const r = document.createElement("div"); r.className = "big"; r.style.fontSize = "20px"; r.style.color = "var(--good)";
+      r.textContent = "Your friend wants a rematch! Press Enter.";
+      box.append(r);
+    }
     const copy = document.createElement("button");
     copy.textContent = lastCode ? "Copy my race code" : "Making your race code…"; copy.disabled = !lastCode;
     const tip = document.createElement("span"); tip.className = "small";
@@ -656,6 +663,13 @@ details summary{cursor:pointer;font-weight:700}
     row.append(again, copy, tip); box.append(row, out);
   }
 
+  function canRaceAgain(){ return !!opp && (opp.kind !== "live" || live.state === "on"); }
+  function raceAgain(){
+    if (mode !== "done" || !canRaceAgain()) return;
+    if (opp.kind === "live"){ setReady(true); return; }
+    if (opp.kind === "bot"){ raceBot(); return; }
+    opp.start = 0; opp.endAt = null; countdown();
+  }
   function raceBot(){
     raceKind = "bot";
     opp = { kind: "bot", wpm: +$("botWpm").value, rider: me === "horse" ? "bike" : "horse", start: 0, endAt: null };
@@ -692,6 +706,14 @@ details summary{cursor:pointer;font-weight:700}
     for (const ch of typed) handleChar(ch);
   });
   $("typer").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); doBoost(); } });
+  // After a race, Enter anywhere on the page (outside a text box) races again.
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    const tag = (e.target && e.target.tagName) || "";
+    if ((tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || tag === "BUTTON") && e.target.id !== "typer") return;
+    if (mode === "done"){ e.preventDefault(); unlockAudio(); raceAgain(); }
+    else if (mode === "idle" && live.state === "on" && !live.myReady){ e.preventDefault(); unlockAudio(); setReady(true); }
+  });
   $("boostBtn").addEventListener("click", doBoost);
   $("page").addEventListener("click", () => { if (mode === "racing" || mode === "countdown") focusTyper(); });
   $("stagewrap").addEventListener("click", () => { if (mode === "racing" || mode === "countdown") focusTyper(); });
@@ -829,7 +851,7 @@ details summary{cursor:pointer;font-weight:700}
         if (mode === "done") mode = "idle";
         resetRun(); $("pasteNote").textContent = "Your friend picked the paragraph.";
         break;
-      case "ready": opp.ready = !!m.ready; maybeStart(); break;
+      case "ready": opp.ready = !!m.ready; maybeStart(); if (mode === "done") showResults(); break;
       case "start": if (!live.host && mode !== "racing" && mode !== "countdown"){ live.myReady = false; opp.ready = false; raceKind = "live"; countdown(); } break;
       case "prog": if (typeof m.p === "number") opp.p = Math.max(0, Math.min(1, m.p)); if (typeof m.wpm === "number") opp.wpm = m.wpm; break;
       case "done":
