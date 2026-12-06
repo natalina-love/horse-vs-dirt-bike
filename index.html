@@ -35,7 +35,7 @@ button:disabled{opacity:.45;cursor:default}
 button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 .stagewrap{position:relative;border-radius:18px;overflow:hidden;border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink);background:#CDEBF5}
-#stage{display:block;width:100%;height:clamp(240px,40vw,400px)}
+#stage{display:block;width:100%;height:clamp(280px,40vw,400px)}
 .lights{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .lightbox{display:flex;gap:14px;padding:14px 18px;background:#1d1b19;border-radius:18px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
 .lightbox i{width:clamp(34px,7vw,62px);aspect-ratio:1;border-radius:50%;background:#3a3631;box-shadow:inset 0 -4px 0 rgba(0,0,0,.35)}
@@ -47,6 +47,25 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-vis
 @keyframes pop{from{transform:scale(.2) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
 .banner.fade span{animation:pop .6s cubic-bezier(.2,1.6,.4,1) both, out .4s ease-in .9s forwards}
 @keyframes out{to{opacity:0;transform:scale(1.4)}}
+.lobby{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(94%,580px);background:rgba(29,27,25,.92);color:#fff;border-radius:18px;padding:12px 16px 14px;display:grid;gap:10px;text-align:center;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+.slots{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.slot{display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
+.slot.op{justify-content:flex-end;text-align:right;flex-direction:row-reverse}
+.slot b{display:block;font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+.slot small{display:block;color:#D9D2C5;font-size:13px}
+.slot small.here{color:#5BE37F;font-weight:700}
+.av{font-size:32px;line-height:1;flex:none}
+.av img{width:44px;height:44px;display:block}
+.vsx{font-family:var(--display);color:#F6E27A;font-size:18px}
+.lobbyMsg{font-weight:700;font-size:17px;line-height:1.3;text-wrap:balance}
+.lobbyMsg b{font-family:var(--display);font-weight:400;font-size:40px;color:#F6E27A;display:block;line-height:1.1}
+.lobbyNote{font-size:14px;color:#F6E27A}
+.lobby .row{justify-content:center}
+.lobby button{border-color:#fff;background:transparent;color:#fff;font-size:15px}
+.lobby button.go{background:#2FD15E;border-color:#2FD15E;color:#10210F;font-family:var(--display);font-weight:400;font-size:24px;padding:6px 30px}
+.waiting{animation:breathe 1.1s ease-in-out infinite alternate}
+@keyframes breathe{to{opacity:.35}}
+@media (max-width:520px){.lobby{padding:10px;gap:6px}.av{font-size:24px}.av img{width:32px;height:32px}.slot b{font-size:13px}.lobbyMsg{font-size:15px}.lobbyMsg b{font-size:30px}.lobby button.go{font-size:20px}}
 .nextup{position:absolute;left:50%;top:12px;translate:-50% 0;display:flex;gap:10px;align-items:center;background:rgba(29,27,25,.88);color:#fff;border-radius:99px;padding:6px 8px 6px 16px;font-weight:700}
 .nextup b{font-family:var(--display);font-weight:400;font-size:22px;color:#F6E27A}
 .nextup button{padding:4px 12px;font-size:14px;border-color:#fff;background:transparent;color:#fff}
@@ -115,6 +134,22 @@ details summary{cursor:pointer;font-weight:700}
     <canvas id="stage" aria-label="The race track"></canvas>
     <div class="lights" id="lights" hidden><div class="lightbox"><i></i><i></i><i></i></div></div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span></div>
+    <div class="lobby" id="lobby" hidden>
+      <div class="slots">
+        <div class="slot"><span class="av" id="avMe"></span><div><b id="meName"></b><small id="meState">You</small></div></div>
+        <div class="vsx">vs</div>
+        <div class="slot op"><span class="av" id="avOp"></span><div><b id="opName"></b><small id="opState"></small></div></div>
+      </div>
+      <div class="lobbyMsg" id="lobbyMsg"></div>
+      <div class="lobbyNote" id="lobbyNote"></div>
+      <div class="row">
+        <button class="go" id="bigRace">Race!</button>
+        <button id="bigStop">Stop</button>
+        <button id="bigJoin">Join the live race again</button>
+        <button id="bigCopy">Copy the link for your friend</button>
+        <button id="bigBot">Race the computer</button>
+      </div>
+    </div>
     <div class="nextup" id="nextup" hidden><span>Next race in</span><b id="nextNum">5</b><button id="stopBtn">Stop</button></div>
   </div>
 
@@ -138,7 +173,7 @@ details summary{cursor:pointer;font-weight:700}
   </div>
 
   <div class="panel">
-    <div class="card" id="liveCard">
+    <div class="card" id="liveCard" hidden>
       <h2>Race a friend, live</h2>
       <div id="liveOff" hidden>
         <div class="small">You left the live race.</div>
@@ -292,6 +327,7 @@ details summary{cursor:pointer;font-weight:700}
   const zapped = new Set();
   let rec = [], lastCode = "", hadRace = false;
   let opp = null;
+  let doneAt = 0;
   let timer = null;
 
   // ---------- text ----------
@@ -715,7 +751,7 @@ details summary{cursor:pointer;font-weight:700}
       (live.state === "on" && live.myReady) ? "You're ready! Waiting for your friend." :
       (live.state === "on" && opp && opp.ready) ? `${oppLabel()} is ready! Press Enter or tap “Race now”.` :
       live.state === "on" ? "Press Enter or tap “Race now”." :
-      "Pick your ride. When your friend opens this page, the race starts by itself. Or race the computer below. When the lights go green, just type.";
+      "Pick your ride up top. When the lights go green, just type.";
     h.hidden = mode === "done";
   }
   function renderControls(){
@@ -732,7 +768,7 @@ details summary{cursor:pointer;font-weight:700}
     $("page").classList.toggle("live", mode === "racing");
     renderLive();
   }
-  function render(){ renderPassage(); renderStats(); renderHint(); renderControls(); }
+  function render(){ renderPassage(); renderStats(); renderHint(); renderControls(); renderLobby(); }
 
   // ---------- race flow ----------
   function resetRun(){
@@ -772,7 +808,7 @@ details summary{cursor:pointer;font-weight:700}
   function finish(){
     finishMs = performance.now() - t0;
     recordUpTo(finishMs); rec.push(len());
-    mode = "done"; hadRace = true;
+    mode = "done"; hadRace = true; doneAt = performance.now(); setTimeout(renderLobby, 1600);
     send({ type: "done", fin: Math.round(finishMs), wpm: finalWpm(), acc: accuracy() });
     makeCode().then(c => { lastCode = c; showResults(); }).catch(() => {});
     const place = currentPlace();
@@ -834,11 +870,7 @@ details summary{cursor:pointer;font-weight:700}
 
   // ---------- the next race comes by itself ----------
   const auto = { timer: null, left: 0, stopped: false };
-  function renderAuto(){
-    const show = !!auto.timer || (auto.left === 0 && auto.waiting);
-    $("nextup").hidden = !show;
-    $("nextNum").textContent = auto.left > 0 ? auto.left : "…";
-  }
+  function renderAuto(){ $("nextup").hidden = true; renderLobby(); }
   function startAuto(secs){
     if (auto.timer || auto.stopped || (mode !== "done" && mode !== "idle")) return;
     auto.left = secs; auto.waiting = false; renderAuto();
@@ -971,7 +1003,7 @@ details summary{cursor:pointer;font-weight:700}
   // ---------- live racing (PeerJS, no sign-in) ----------
   const live = { state: "off", peer: null, conn: null, host: false, code: "", myReady: false };
   const PREFIX = "horse-vs-dirt-bike-";
-    function liveNote(s){ $("liveNote").textContent = s || ""; }
+    function liveNote(s){ $("liveNote").textContent = s || ""; $("lobbyNote").textContent = s || ""; }
   function send(obj){ try { if (live.conn && live.conn.open) live.conn.send(obj); } catch {} }
   function sendPassage(){ send({ type: "pass", t: passage.t, src: passage.src, lang: passage.lang }); }
 
@@ -1074,7 +1106,7 @@ details summary{cursor:pointer;font-weight:700}
       raceKind = "live";
       opp = { kind: "live", rider: null, ready: false, p: 0, wpm: 0, done: false, fin: null };
       if (mode === "done") mode = "idle";
-      liveNote("Your friend is here! 🎉");
+      liveNote("");
       send({ type: "hello", rider: me, name: myName, picked: riderPicked });
       if (live.host){ sendPassage(); send({ type: "next", s: 5 }); startAuto(5); }
       sfx.finish(); render();
@@ -1146,6 +1178,70 @@ details summary{cursor:pointer;font-weight:700}
   $("copyLinkBtn").onclick = () => {
     const url = location.href;
     try { navigator.clipboard.writeText(url).then(() => liveNote("Link copied. Text it to your friend."), () => liveNote(url)); } catch { liveNote(url); }
+  };
+
+
+  // ---------- the lobby panel on the track: who's here and how to start ----------
+  function setAv(el, rider){
+    el.textContent = "";
+    if (rider === "bike"){ const im = document.createElement("img"); im.alt = ""; im.src = BIKE_ICON; el.append(im); }
+    else if (rider === "horse") el.textContent = "🐎";
+    else if (rider === "cpu") el.textContent = "🤖";
+    else el.textContent = "❔";
+  }
+  function renderLobby(){
+    const lob = $("lobby");
+    const show = mode === "idle" || (mode === "done" && performance.now() - doneAt > 1500);
+    lob.hidden = !show; if (!show) return;
+    setAv($("avMe"), me); $("meName").textContent = myName;
+    $("meState").textContent = "You" + (live.myReady ? " · ready ✓" : "");
+    const msg = $("lobbyMsg"); msg.textContent = "";
+    const on = { bigRace: false, bigStop: false, bigJoin: false, bigCopy: false, bigBot: false };
+    const counting = !!auto.timer || auto.waiting;
+    const countMsg = lead => { const b = document.createElement("b"); b.textContent = auto.left > 0 ? auto.left : "GO"; msg.append(lead, b); on.bigStop = true; };
+    const opN = $("opName"), opS = $("opState");
+    opN.classList.remove("waiting"); opS.className = "";
+    if (opp && opp.kind === "live"){
+      const nm = opp.name || "Your friend";
+      setAv($("avOp"), opp.rider); opN.textContent = nm;
+      opS.textContent = opp.ready ? "here · ready ✓" : "here ✓"; opS.className = "here";
+      if (counting) countMsg("Race starts in");
+      else if (mode === "done" && !opp.done) msg.textContent = `${nm} is still racing…`;
+      else if (live.myReady) msg.textContent = `You're ready! Waiting for ${nm} to press Race…`;
+      else { msg.textContent = opp.ready ? `${nm} is ready! Press Race (or Enter).` : `You're both here! Press Race (or Enter).`; on.bigRace = true; }
+    } else if (opp && mode === "done"){
+      setAv($("avOp"), opp.kind === "bot" ? "cpu" : opp.rider);
+      opN.textContent = opp.kind === "bot" ? "Computer" : "Friend's run"; opS.textContent = opp.kind === "bot" ? `${opp.wpm} ${unit()}` : "replay";
+      if (counting) countMsg("Next race in");
+      else { msg.textContent = "Go again?"; on.bigRace = true; }
+      if (live.state !== "on"){ on.bigCopy = true; }
+    } else if (live.state === "off"){
+      setAv($("avOp"), null); opN.textContent = "Not connected"; opS.textContent = "";
+      msg.textContent = "You left the live race."; on.bigJoin = true; on.bigBot = true;
+    } else {
+      setAv($("avOp"), null); opN.textContent = "Waiting for your friend…"; opN.classList.add("waiting");
+      opS.textContent = "they just open this same link";
+      msg.textContent = "Send your friend this page. They'll pop up here the moment they open it, and the race starts by itself.";
+      on.bigCopy = true; on.bigBot = true;
+    }
+    for (const id in on) $(id).hidden = !on[id];
+    $("bigRace").textContent = mode === "done" && opp && opp.kind !== "live" ? "Race again!" : "Race!";
+  }
+  $("bigRace").onclick = () => {
+    unlockAudio();
+    if (opp && opp.kind === "live"){
+      if (live.host && auto.timer){ stopAuto(false, true); live.myReady = true; opp.ready = true; maybeStart(); render(); return; }
+      if (mode === "done"){ raceAgain(); return; }
+      setReady(true); return;
+    }
+    if (mode === "done") raceAgain();
+  };
+  $("bigStop").onclick = () => stopAuto(true, false);
+  $("bigBot").onclick = () => { unlockAudio(); raceBot(); };
+  $("bigJoin").onclick = () => { unlockAudio(); wantLive = true; connectRoom(); };
+  $("bigCopy").onclick = () => {
+    const url = location.href;
+    try { navigator.clipboard.writeText(url).then(() => liveNote("Link copied! Text it to your friend."), () => liveNote(url)); } catch { liveNote(url); }
   };
 
   // ---------- controls ----------
